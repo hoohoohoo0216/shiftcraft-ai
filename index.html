@@ -13345,7 +13345,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
     @media print { #sc-ai-bot-fab, #sc-ai-bot-drawer { display: none !important; } }
   </style>
   <button id="sc-ai-bot-fab" class="no-print" type="button" aria-label="開啟線上 AI 客服">
-    <span class="sc-fab-tip">線上 AI 客服</span>
+    <span id="sc-fab-tip" class="sc-fab-tip">線上 AI 客服</span>
     <svg class="sc-icon-chat" width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
       <!-- 客服耳麥外弧 -->
       <path d="M5.5 14.5v-1a8.5 8.5 0 0 1 17 0v1"/>
@@ -13363,7 +13363,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
     </svg>
   </button>
-  <div id="sc-ai-bot-drawer" class="no-print" role="dialog" aria-label="ShiftCraft AI 線上客服">
+  <div id="sc-ai-bot-drawer" class="no-print" role="dialog" aria-label="ShiftCraft AI Support">
     <div class="sc-bot-head">
       <div class="sc-bot-brand">
         <span class="sc-bot-avatar">
@@ -13376,24 +13376,19 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           </svg>
         </span>
         <div>
-          <div style="font-weight:700;font-size:13.5px;letter-spacing:-0.01em;">班匠線上 AI 客服</div>
-          <div style="font-size:11px;color:#64748b;">即時解答 · 問題自動歸檔追蹤</div>
+          <div id="sc-bot-title" style="font-weight:700;font-size:13.5px;letter-spacing:-0.01em;">班匠線上 AI 客服</div>
+          <div id="sc-bot-sub" style="font-size:11px;color:#64748b;">即時解答 · 問題自動歸檔追蹤</div>
         </div>
       </div>
-      <button id="sc-bot-close" type="button" aria-label="關閉" style="background:transparent;color:#94a3b8;border:none;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
+      <button id="sc-bot-close" type="button" aria-label="Close" style="background:transparent;color:#94a3b8;border:none;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
     </div>
     <div id="sc-bot-msgs" class="sc-bot-msgs">
-      <div class="sc-bot-bubble ai">您好，請問在排班、LINE 打卡、薪資報表或方案設定上需要什麼協助？您的提問會同步歸檔，方便客服團隊持續追蹤。</div>
+      <div id="sc-bot-greeting" class="sc-bot-bubble ai">您好，請問在排班、LINE 打卡、薪資報表或方案設定上需要什麼協助？您的提問會同步歸檔，方便客服團隊持續追蹤。</div>
     </div>
-    <div class="sc-bot-chips">
-      <button type="button" class="sc-bot-chip" data-q="員工用 LINE 打卡顯示超出 GPS 範圍怎麼辦？">LINE 打卡異常</button>
-      <button type="button" class="sc-bot-chip" data-q="如何新增第二家分店並同步排班？">多店排班</button>
-      <button type="button" class="sc-bot-chip" data-q="月底薪資與銀行轉帳 CSV 要怎麼匯出？">薪資匯出</button>
-      <button type="button" class="sc-bot-chip" data-q="我想升級方案並增加門市數上限">升級方案</button>
-    </div>
+    <div id="sc-bot-chips" class="sc-bot-chips"></div>
     <form id="sc-bot-form" class="sc-bot-form">
       <input id="sc-bot-input" class="sc-bot-input" placeholder="輸入您的問題…" autocomplete="off" />
-      <button id="sc-bot-send" type="submit" class="sc-bot-send" aria-label="送出">
+      <button id="sc-bot-send" type="submit" class="sc-bot-send" aria-label="Send">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
         </svg>
@@ -13403,12 +13398,90 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
   <script>
     (function initShiftCraftAiSupportBot() {
       const fab = document.getElementById('sc-ai-bot-fab');
+      const tipEl = document.getElementById('sc-fab-tip');
       const drawer = document.getElementById('sc-ai-bot-drawer');
+      const titleEl = document.getElementById('sc-bot-title');
+      const subEl = document.getElementById('sc-bot-sub');
+      const greetingEl = document.getElementById('sc-bot-greeting');
+      const chipsEl = document.getElementById('sc-bot-chips');
       const closeBtn = document.getElementById('sc-bot-close');
       const msgsEl = document.getElementById('sc-bot-msgs');
       const form = document.getElementById('sc-bot-form');
       const input = document.getElementById('sc-bot-input');
       let currentThreadId = '';
+
+      const BOT_I18N = {
+        'zh-TW': {
+          tip: '線上 AI 客服',
+          title: '班匠線上 AI 客服',
+          sub: '即時解答 · 問題自動歸檔追蹤',
+          greeting: '您好，請問在排班、LINE 打卡、薪資報表或方案設定上需要什麼協助？您的提問會同步歸檔，方便客服團隊持續追蹤。',
+          placeholder: '輸入您的問題…',
+          thinking: '正在為您查詢並建立問題檔案…',
+          chips: [
+            { label: 'LINE 打卡異常', q: '員工用 LINE 打卡顯示超出 GPS 範圍怎麼辦？' },
+            { label: '多店排班', q: '如何新增第二家分店並同步排班？' },
+            { label: '薪資匯出', q: '月底薪資與銀行轉帳 CSV 要怎麼匯出？' },
+            { label: '升級方案', q: '我想升級方案並增加門市數上限' },
+          ],
+        },
+        en: {
+          tip: 'AI Support',
+          title: 'ShiftCraft AI Support',
+          sub: 'Instant help · Auto-archived for tracking',
+          greeting: 'Hi! How can I help with scheduling, LINE clock-in, payroll exports, or your plan? Your questions are automatically logged for continuous follow-up.',
+          placeholder: 'Ask a question…',
+          thinking: 'Looking up the answer and logging your question…',
+          chips: [
+            { label: 'LINE GPS Clock-in', q: 'Staff see an out-of-GPS-range error when clocking in via LINE. How do I fix it?' },
+            { label: 'Multi-Store Setup', q: 'How do I add a second store and sync schedules?' },
+            { label: 'Payroll CSV Export', q: 'How do I export monthly payroll and bank CSV?' },
+            { label: 'Upgrade Plan', q: 'I want to upgrade my plan and increase the store limit.' },
+          ],
+        },
+        ja: {
+          tip: 'オンライン AI サポート',
+          title: 'ShiftCraft AI サポート',
+          sub: '即時回答・お問い合わせ自動記録',
+          greeting: 'こんにちは！シフト作成、LINE打刻、給与出力、プラン変更など何でもご質問ください。会話内容は自動的に記録されます。',
+          placeholder: 'ご質問を入力…',
+          thinking: '回答を確認し、お問い合わせを記録しています…',
+          chips: [
+            { label: 'LINE打刻エラー', q: 'LINE打刻でGPS範囲外と表示されます。どう設定すればいいですか？' },
+            { label: '複数店舗管理', q: '2店舗目を追加してシフトを同期するにはどうすればいいですか？' },
+            { label: '給与CSV出力', q: '月末の給与明細と銀行振込CSVの出力方法を教えてください。' },
+            { label: 'プラン変更', q: 'プランをアップグレードして店舗上限を増やしたいです。' },
+          ],
+        },
+      };
+
+      function getLang() {
+        const l = (typeof App !== 'undefined' && App.lang) ? App.lang : 'zh-TW';
+        return BOT_I18N[l] ? l : 'zh-TW';
+      }
+
+      let lastRenderedLang = '';
+      function syncBotLang() {
+        const lang = getLang();
+        if (lang === lastRenderedLang) return;
+        lastRenderedLang = lang;
+        const t = BOT_I18N[lang];
+        tipEl.textContent = t.tip;
+        fab.setAttribute('aria-label', t.tip);
+        titleEl.textContent = t.title;
+        subEl.textContent = t.sub;
+        if (greetingEl) greetingEl.textContent = t.greeting;
+        input.placeholder = t.placeholder;
+        chipsEl.innerHTML = '';
+        t.chips.forEach((c) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'sc-bot-chip';
+          btn.textContent = c.label;
+          btn.onclick = () => sendQuestion(c.q);
+          chipsEl.appendChild(btn);
+        });
+      }
 
       function getAdminApiBase() {
         return (
@@ -13432,13 +13505,45 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         const ms = (typeof App !== 'undefined' && App.multiStore) ? App.multiStore : {};
         return {
           customer_email: auth.email || 'guest@shiftcraftai.com',
-          company_name: auth.companyName || 'ShiftCraft 客戶',
+          company_name: auth.companyName || 'ShiftCraft Customer',
           brand_id: ms.brandId || '',
+          lang: getLang(),
         };
       }
 
       function buildLocalReply(q, ctx) {
         const s = String(q || '').toLowerCase();
+        const lang = ctx.lang || 'zh-TW';
+
+        if (lang === 'en') {
+          if (/line|clock|gps|qr|leave|approv/.test(s)) {
+            return 'For LINE clock-in & GPS issues:\n1. Open Staff Management and let the employee scan their store QR code to bind LINE.\n2. In Store Settings, verify the store coordinates and set the GPS radius to 150–200m, and ensure Precise Location is enabled for LINE on the phone.\n3. Switching phones automatically restores the binding via our cloud index.';
+          }
+          if (/payroll|salary|overtime|csv|export|bank|cash/.test(s)) {
+            return 'For Payroll & CSV exports:\n1. Go to Payroll and select the billing month to auto-calculate hours, overtime, and leave deductions.\n2. Cash-paid staff without bank details are also supported in both payroll and bank CSV downloads.\n3. Check Attendance Approvals for any pending clock-in corrections or overtime slips.';
+          }
+          if (/upgrade|plan|subscri|billing|store|multi/.test(s)) {
+            return 'For plan upgrades & multi-store management:\n• All existing staff records and schedules are preserved when upgrading.\n• Once upgraded, you will automatically receive a welcome email and an advanced feature guide.\n• Your request has been logged for tracking.';
+          }
+          if (/bug|error|crash|fail|broken|duplicate/.test(s)) {
+            return 'Sorry for the trouble! Your issue has been logged as a high-priority item for our product team. Please share which tab (Schedule / Attendance / Payroll) and device you were using so we can fix it faster.';
+          }
+          return 'Thanks for reaching out to ShiftCraft AI Support! Ask me about AI Scheduling, LINE GPS Clock-in, Payroll CSV Export, or Multi-Store Plans — every conversation is automatically archived for tracking.';
+        }
+
+        if (lang === 'ja') {
+          if (/line|打刻|gps|qr|休暇|承認/.test(s)) {
+            return 'LINE打刻・GPS設定について：\n1. 「人員管理」から店舗専用QRコードをスキャンしてLINE連携を行ってください。\n2. GPS範囲外エラーが出る場合は「店舗設定」で座標を確認し、許可半径を150〜200mに調整してください。\n3. 機種変更時もクラウド連携により再スキャン不要で復元されます。';
+          }
+          if (/給与|残業|csv|出力|銀行/.test(s)) {
+            return '給与計算・CSV出力について：\n1. 「給与精算」で対象月を選ぶと勤務時間・残業代・休暇控除が自動計算されます。\n2. 現金支給スタッフも銀行情報なしでCSV出力が可能です。\n3. 勤務時間に差異がある場合は未承認の打刻修正・残業申請をご確認ください。';
+          }
+          if (/プラン|アップグレード|店舗|複数/.test(s)) {
+            return 'プラン変更・複数店舗管理について：\n・アップグレード後も既存のスタッフ情報やシフト履歴はすべて保持されます。\n・変更完了後、ウェルカムメールと機能ガイドが自動送信されます。';
+          }
+          return 'ShiftCraft AI サポートへのお問い合わせありがとうございます。シフト作成、LINE打刻、給与CSV出力、複数店舗設定についてお気軽にご質問ください。';
+        }
+
         const name = ctx.company_name ? ctx.company_name + ' 您好' : '您好';
         if (/line|打卡|gps|qr|補卡|請假|簽核|綁定/.test(s)) {
           return name + '！關於 LINE 打卡與簽核：\n1. 請至「人員管理」讓員工掃描專屬 QR Code 綁定 LINE。\n2. 若顯示超出 GPS 範圍，請至「門市設定」確認座標並將打卡半徑調至 150–200 公尺，並確認手機已開啟 LINE 定位權限。\n3. 換手機或清快取後點選圖文選單會自動恢復綁定，無須重掃。';
@@ -13463,7 +13568,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         if (!q) return;
         appendBubble('user', q);
         input.value = '';
-        const pending = appendBubble('ai', '正在為您查詢並建立問題檔案…');
+        const t = BOT_I18N[getLang()];
+        const pending = appendBubble('ai', t.thinking);
         const ctx = getCustomerContext();
         try {
           const resp = await fetch(getAdminApiBase() + '/api/public/chat', {
@@ -13472,7 +13578,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
             body: JSON.stringify({ ...ctx, thread_id: currentThreadId || undefined, message: q }),
           });
           const data = await resp.json();
-          if (!resp.ok) throw new Error(data.error || '服務暫時無法連線');
+          if (!resp.ok) throw new Error(data.error || 'Service unavailable');
           currentThreadId = data.thread_id || currentThreadId;
           pending.textContent = data.reply;
         } catch (err) {
@@ -13488,9 +13594,16 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       fab.onclick = () => setDrawerOpen(!drawer.classList.contains('open'));
       closeBtn.onclick = () => setDrawerOpen(false);
       form.onsubmit = (e) => { e.preventDefault(); sendQuestion(input.value); };
-      drawer.querySelectorAll('.sc-bot-chip').forEach((c) => {
-        c.onclick = () => sendQuestion(c.dataset.q);
-      });
+
+      // Hook into App render() so switching language (繁體中文 / English / 日本語) immediately updates the AI Support Bot
+      if (typeof render === 'function') {
+        const _prevRender = render;
+        render = function() {
+          _prevRender();
+          syncBotLang();
+        };
+      }
+      syncBotLang();
     })();
   </script>
 </body>
