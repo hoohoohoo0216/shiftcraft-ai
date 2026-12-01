@@ -12966,6 +12966,16 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       ['普通傷病假', 'Sick Leave', '普通傷病休暇'],
       ['家庭照顧假', 'Family Care', '家族看護休暇'],
       ['生理假（女性）', 'Menstrual Leave', '生理休暇'],
+      ['產假 / 陪產檢及陪產假', 'Maternity / Paternity Leave', '産休 / 育児・検診休暇'],
+      ['公假 / 公傷病假', 'Official / Injury Leave', '公休・労災休暇'],
+      ['加班補休', 'Comp-Off', '残業代休'],
+      ['特休年假', 'Annual Leave', '年次有給'],
+      ['生理假', 'Menstrual Leave', '生理休暇'],
+      ['事假', 'Personal Leave', '私用休暇'],
+      ['病假', 'Sick Leave', '病欠'],
+      ['婚假', 'Marriage Leave', '結婚休暇'],
+      ['喪假', 'Bereavement Leave', '忌引休暇'],
+      ['補休', 'Comp-Off', '代休'],
       ['外僑居留證 ARC 正面', 'ARC Front', '居留証 ARC 表面'],
       ['外僑居留證 ARC 反面', 'ARC Back', '居留証 ARC 裏面'],
       ['國民身分證正面', 'National ID Front', '国民身分証 表面'],
@@ -13053,7 +13063,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       ['店休', 'Closed', '休業'],
     ];
 
-    function translateText(raw, lang) {
+    function translateText(raw, lang, depth = 0) {
       if (!raw || lang === 'zh-TW' || !/[\u4e00-\u9fff]/.test(raw)) return raw;
       const mLead = raw.match(/^\s*/)[0];
       const mTrail = raw.match(/\s*$/)[0];
@@ -13065,8 +13075,17 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       if (exact && exact[lang]) return mLead + exact[lang] + mTrail;
 
       for (const [re, tpl] of I18N_PATTERNS) {
-        if (re.test(core)) {
-          let out = core.replace(re, tpl[lang]);
+        const m = core.match(re);
+        if (m) {
+          let out = tpl[lang].replace(/\$(\d+|\$)/g, (_, tok) => {
+            if (tok === '$') return '$';
+            const val = m[Number(tok)];
+            if (val == null) return '';
+            if (depth < 3 && val !== core && /[\u4e00-\u9fff]/.test(val)) {
+              return translateText(val, lang, depth + 1);
+            }
+            return val;
+          });
           for (const [zh, en, ja] of I18N_TERMS) {
             if (out.includes(zh)) out = out.split(zh).join(lang === 'en' ? en : ja);
           }
