@@ -9126,7 +9126,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
               { k: 'ACCOUNT', l: '帳號與登入安全' },
               { k: 'PLANS', l: '月費方案與計價' },
               { k: 'PAYMENT', l: '付款方式' },
-              { k: 'INVOICES', l: `帳單與發票 (${b.invoices.length})` },
+              { k: 'INVOICES', l: `付款紀錄 (${b.invoices.length})` },
             ].map(t => `
               <button onclick="App.billing.subTab='${t.k}';render()" class="px-3.5 py-1.5 rounded-lg cursor-pointer transition ${b.subTab===t.k?'bg-[#0F766E] text-white':'text-slate-600 hover:text-slate-900'}">${t.l}</button>
             `).join('')}
@@ -9275,93 +9275,104 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
             </div>
           ` : ''}
 
-          <!-- 子分頁 3：金流串接與付款方式 -->
-          ${b.subTab === 'PAYMENT' ? `
+          <!-- 子分頁 3：付款方式（藍新定期定額安全託管） -->
+          ${b.subTab === 'PAYMENT' ? (() => {
+            const curPlan = SAAS_PLANS.find(p => p.code === (b.planCode || a.planCode || 'PRO')) || SAAS_PLANS[1];
+            const isYearly = b.billingCycle === 'YEARLY';
+            const payUrl = getPlanNewebpayUrl(curPlan, b.billingCycle);
+            const singleStoreCharge = isYearly ? Math.round(curPlan.monthlyPrice * 12 * 0.8) : curPlan.monthlyPrice;
+            const contactName = a.isDemo ? b.invoiceInfo.title : (b.contactName !== undefined ? b.contactName : (a.ownerName || a.companyName || ''));
+            const contactPhone = a.isDemo ? '02-2558-9210' : (b.contactPhone !== undefined ? b.contactPhone : (App.storeSettings.phone || ''));
+            const contactEmail = a.isDemo ? b.invoiceInfo.email : (b.contactEmail !== undefined ? b.contactEmail : (a.email || ''));
+            return `
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-              <!-- 左：金流服務商設定 -->
+              <!-- 左：目前訂閱與藍新安全付款 -->
               <section class="bg-white border border-[var(--border)] rounded-xl p-5 space-y-4">
                 <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
                   <div>
-                    <h3 class="text-sm font-bold text-slate-900">定期定額金流串接</h3>
-                    <p class="text-[11px] text-slate-500 mt-0.5">選擇收款金流並設定商店代號與 Webhook 回呼</p>
+                    <h3 class="text-sm font-bold text-slate-900">目前訂閱與藍新安全付款</h3>
+                    <p class="text-[11px] text-slate-500 mt-0.5">採用藍新金流 NewebPay 信用卡定期定額自動扣款</p>
                   </div>
-                  <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] font-bold">
-                    <button onclick="App.billing.gatewayMode='SANDBOX';render()" class="px-2.5 py-1 rounded-md cursor-pointer ${b.gatewayMode==='SANDBOX'?'bg-white text-amber-700 shadow-xs':'text-slate-500'}">沙盒測試</button>
-                    <button onclick="App.billing.gatewayMode='LIVE';render()" class="px-2.5 py-1 rounded-md cursor-pointer ${b.gatewayMode==='LIVE'?'bg-white text-emerald-700 shadow-xs':'text-slate-500'}">正式收款</button>
+                  <span class="px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 font-bold text-[10px]">NewebPay 正式收款</span>
+                </div>
+
+                <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 space-y-2.5">
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">目前選擇方案</span>
+                    <span class="font-bold text-slate-900">${curPlan.name} <span class="text-[11px] font-normal text-slate-500">(${curPlan.maxStaff})</span></span>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">計費週期</span>
+                    <div class="inline-flex rounded-lg bg-white border border-slate-200 p-0.5 font-bold text-[11px]">
+                      <button type="button" onclick="App.billing.billingCycle='MONTHLY';render()" class="px-2.5 py-1 rounded-md cursor-pointer ${!isYearly ? 'bg-[#0F766E] text-white' : 'text-slate-600'}">月繳</button>
+                      <button type="button" onclick="App.billing.billingCycle='YEARLY';render()" class="px-2.5 py-1 rounded-md cursor-pointer ${isYearly ? 'bg-[#0F766E] text-white' : 'text-slate-600'}">年繳 8 折</button>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-slate-500">帳號狀態 / 到期日</span>
+                    <span class="font-bold mono-num text-slate-800">${ent.isDemo ? '體驗預覽模式' : `${ent.expiresDateStr}（${ent.isExpired ? '已到期' : '剩餘 ' + ent.daysLeft + ' 天'}）`}</span>
+                  </div>
+                  <div class="flex items-center justify-between pt-2 border-t border-slate-200 text-sm">
+                    <span class="font-bold text-slate-900">單店每期定期定額</span>
+                    <span class="font-bold mono-num text-[#0F766E]">NT$${singleStoreCharge.toLocaleString()} / ${isYearly ? '年' : '月'}</span>
                   </div>
                 </div>
 
-                <div class="space-y-2">
-                  ${PAYMENT_GATEWAYS.map(gw => {
-                    const selected = b.gateway === gw.code;
-                    const cfg = b.gatewayConfig[gw.code];
-                    return `
-                      <div onclick="App.billing.gateway='${gw.code}';render()" class="p-3 rounded-xl border cursor-pointer transition ${selected ? 'border-[#0F766E] bg-teal-50/40' : 'border-slate-200 hover:bg-slate-50'}">
-                        <div class="flex items-center justify-between gap-2">
-                          <span class="font-bold text-slate-900">${gw.name}</span>
-                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${cfg.connected ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}">${cfg.connected ? '已連線' : '未驗證'}</span>
-                        </div>
-                        <div class="text-[11px] text-slate-600 mt-1">${gw.desc}</div>
-                        <div class="text-[10px] text-slate-400 mt-1 mono-num">${gw.fee}</div>
-                      </div>
-                    `;
-                  }).join('')}
+                <div class="flex flex-wrap gap-2">
+                  ${!a.isDemo && payUrl ? `
+                    <a href="${payUrl}" target="_blank" rel="noopener noreferrer" onclick="App.toast='已為您開啟藍新金流定期定額安全付款頁，完成後 1 個工作天內即正式開通！';setTimeout(()=>render(),100)" class="flex-1 min-w-[200px] inline-flex items-center justify-center h-10 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer no-underline">
+                      前往藍新金流定期定額付款 →
+                    </a>
+                  ` : `
+                    <button type="button" onclick="openPlanCheckout('${curPlan.code}')" class="flex-1 min-w-[200px] h-10 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer">
+                      前往付款 / 預覽切換
+                    </button>
+                  `}
+                  <button type="button" onclick="App.billing.subTab='PLANS';render()" class="h-10 px-4 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold cursor-pointer">
+                    切換其他方案
+                  </button>
                 </div>
 
-                <div class="space-y-2.5 pt-2 border-t border-slate-100">
-                  <div class="font-bold text-slate-800">${activeGw.name} API 金鑰參數</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div><label class="block font-semibold text-slate-600 mb-1">特店編號 / MerchantID</label><input value="${activeGwCfg.merchantId}" oninput="App.billing.gatewayConfig[App.billing.gateway].merchantId=this.value" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 mono-num font-semibold" /></div>
-                    <div><label class="block font-semibold text-slate-600 mb-1">HashKey / Publishable Key</label><input type="password" value="${activeGwCfg.hashKey}" oninput="App.billing.gatewayConfig[App.billing.gateway].hashKey=this.value" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 mono-num" /></div>
-                    <div class="sm:col-span-2"><label class="block font-semibold text-slate-600 mb-1">定期定額 Webhook 回呼網址</label><input value="${activeGwCfg.webhookUrl}" oninput="App.billing.gatewayConfig[App.billing.gateway].webhookUrl=this.value" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 mono-num text-[11px]" /></div>
-                  </div>
-                  <div class="flex items-center justify-between pt-1">
-                    <label class="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-                      <input type="checkbox" ${b.autoRenew?'checked':''} onchange="App.billing.autoRenew=this.checked;render()" />
-                      每月 1 日自動定期定額扣款續約
-                    </label>
-                    <button onclick="testPaymentGateway('${b.gateway}')" class="h-8 px-3.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer">測試金流連線</button>
-                  </div>
+                <div class="rounded-xl bg-teal-50/60 border border-teal-200/80 p-3.5 text-[11px] text-teal-900 leading-relaxed space-y-1">
+                  <div class="font-bold">🔒 銀行級金流加密保護</div>
+                  <div>刷卡授權全程由 <strong>藍新金流 NewebPay</strong> 透過 SSL 加密與發卡行 3D 驗證託管，班匠系統絕不收集或留存您的完整信用卡卡號與安全碼。</div>
                 </div>
               </section>
 
-              <!-- 右：綁定信用卡與三聯式電子發票 -->
+              <!-- 右：付款對帳聯絡資訊與續訂說明 -->
               <section class="bg-white border border-[var(--border)] rounded-xl p-5 space-y-4">
-                <h3 class="text-sm font-bold text-slate-900 border-b border-slate-100 pb-3">綁定扣款信用卡（Token 加密保存）</h3>
-                <div class="space-y-2">
-                  ${b.cards.map(c => `
-                    <div class="p-3 rounded-xl border ${c.isDefault ? 'border-[#0F766E] bg-teal-50/30' : 'border-slate-200'} flex items-center justify-between gap-2">
-                      <div>
-                        <div class="font-bold text-slate-900 mono-num">${c.brand} •••• •••• •••• ${c.last4}</div>
-                        <div class="text-[11px] text-slate-500 mono-num">到期 ${c.exp} · ${c.holder}</div>
-                      </div>
-                      <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${c.isDefault ? 'bg-[#0F766E] text-white' : 'bg-slate-100 text-slate-600'}">${c.isDefault ? '預設扣款卡' : '備用卡'}</span>
-                    </div>
-                  `).join('')}
+                <div class="border-b border-slate-100 pb-3">
+                  <h3 class="text-sm font-bold text-slate-900">付款對帳聯絡資訊</h3>
+                  <p class="text-[11px] text-slate-500 mt-0.5">填寫與藍新付款時一致的聯絡方式，方便我們第一時間核對並開通權限</p>
                 </div>
 
-                <form onsubmit="addPaymentCard(event)" class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
-                  <div class="font-bold text-slate-800">新增 / 更換定期定額信用卡</div>
-                  <input value="${b.cardDraft.number}" oninput="App.billing.cardDraft.number=this.value" placeholder="信用卡卡號（例：4242 4242 4242 4242）" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white mono-num" />
-                  <div class="grid grid-cols-3 gap-2">
-                    <input value="${b.cardDraft.exp}" oninput="App.billing.cardDraft.exp=this.value" placeholder="MM/YY" class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white mono-num" />
-                    <input value="${b.cardDraft.cvc}" oninput="App.billing.cardDraft.cvc=this.value" placeholder="CVC" class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white mono-num" />
-                    <input value="${b.cardDraft.holder}" oninput="App.billing.cardDraft.holder=this.value" placeholder="持卡人英文姓名" class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-semibold text-slate-600 mb-1">付款人 / 聯絡人姓名</label>
+                    <input value="${contactName}" oninput="App.billing.contactName=this.value" placeholder="例：王小明" class="w-full h-9 px-3 rounded-lg border border-slate-200 font-semibold" />
                   </div>
-                  <button type="submit" class="h-8 px-3.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">安全綁定信用卡</button>
-                </form>
+                  <div>
+                    <label class="block font-semibold text-slate-600 mb-1">聯絡電話</label>
+                    <input value="${contactPhone}" oninput="App.billing.contactPhone=this.value" placeholder="例：0912-345-678" class="w-full h-9 px-3 rounded-lg border border-slate-200 mono-num font-semibold" />
+                  </div>
+                  <div class="sm:col-span-2">
+                    <label class="block font-semibold text-slate-600 mb-1">對帳與收款通知 Email</label>
+                    <input type="email" value="${contactEmail}" oninput="App.billing.contactEmail=this.value" placeholder="your@email.com" class="w-full h-9 px-3 rounded-lg border border-slate-200 mono-num font-semibold" />
+                  </div>
+                </div>
+                <div class="flex justify-end">
+                  <button type="button" onclick="App.toast='已儲存付款對帳聯絡資訊。';render()" class="h-8 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold cursor-pointer">儲存聯絡資訊</button>
+                </div>
 
-                <div class="pt-3 border-t border-slate-100 space-y-2.5">
-                  <div class="font-bold text-slate-900">B2B 三聯式電子發票開立設定</div>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div><label class="block font-semibold text-slate-600 mb-1">發票抬頭</label><input value="${b.invoiceInfo.title}" oninput="App.billing.invoiceInfo.title=this.value" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 font-semibold" /></div>
-                    <div><label class="block font-semibold text-slate-600 mb-1">統一編號</label><input value="${b.invoiceInfo.ubn}" oninput="App.billing.invoiceInfo.ubn=this.value" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 mono-num font-semibold" /></div>
-                    <div class="sm:col-span-2"><label class="block font-semibold text-slate-600 mb-1">電子發票寄送 Email</label><input value="${b.invoiceInfo.email}" oninput="App.billing.invoiceInfo.email=this.value" class="w-full h-8 px-2.5 rounded-lg border border-slate-200 mono-num" /></div>
-                  </div>
+                <div class="pt-3 border-t border-slate-100 space-y-2 text-[11px] text-slate-600 leading-relaxed">
+                  <div class="font-bold text-slate-800">常見訂閱與帳務說明</div>
+                  <div>• <strong>開通與續約</strong>：於藍新完成定期定額授權後，系統將於 1 個工作天內完成對帳並自動延長您的門市使用效期。</div>
+                  <div>• <strong>更換卡片／取消自動續訂</strong>：如需更改扣款信用卡、調整方案或終止定期定額扣款，請來信 <strong>service@shiftcraftai.com</strong>（註明您的註冊 Email），客服將於 1 個工作天內為您處理。</div>
                 </div>
               </section>
             </div>
-          ` : ''}
+            `;
+          })() : ''}
 
           <!-- 子分頁 4：帳單與發票紀錄 -->
           ${b.subTab === 'INVOICES' ? `
