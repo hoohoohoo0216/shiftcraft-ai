@@ -883,7 +883,7 @@
         gatewayMode: 'LIVE', // SANDBOX | LIVE
         gatewayConfig: {
           ECPAY: { merchantId: '', hashKey: '', webhookUrl: '', connected: false },
-          NEWEBPAY: { merchantId: 'PS156410713766', hashKey: '', webhookUrl: 'https://core.newebpay.com/EPG/班匠_shiftcraft', connected: true },
+          NEWEBPAY: { merchantId: 'MS1849819828', hashKey: '', webhookUrl: 'https://core.newebpay.com/Period/MS1849819828', connected: true },
           STRIPE: { merchantId: '', hashKey: '', webhookUrl: '', connected: false },
         },
         cards: [
@@ -903,7 +903,8 @@
     const SAAS_PLANS = [
       {
         code: 'STARTER', name: '基本方案', badge: '單店首選', monthlyPrice: 690, maxStaff: '單店 15 名在職員工內',
-        newebpayUrl: 'https://core.newebpay.com/EPG/班匠_shiftcraft/G8DIPl',
+        newebpayMonthlyUrl: 'https://core.newebpay.com/Period/MS1849819828/puvWhM',
+        newebpayYearlyUrl: 'https://core.newebpay.com/Period/MS1849819828/wtJ5jK',
         desc: '人事、打卡與算薪完整工具，適合 15 名員工以內的小型餐飲門市',
         features: [
           '員工建檔、證件浮水印加密儲存與權限管理',
@@ -915,7 +916,8 @@
       },
       {
         code: 'PRO', name: '進階方案', badge: '最受歡迎', monthlyPrice: 1290, maxStaff: '單店 30 名在職員工內',
-        newebpayUrl: 'https://core.newebpay.com/EPG/班匠_shiftcraft/CeLw4W',
+        newebpayMonthlyUrl: 'https://core.newebpay.com/Period/MS1849819828/kuq787',
+        newebpayYearlyUrl: 'https://core.newebpay.com/Period/MS1849819828/LqZICM',
         desc: '基本功能 + 智慧排班、國定假日防勞檢與 LINE 全簽核，適合 30 人內門市',
         features: [
           '含基本方案全部人事、打卡與算薪功能',
@@ -927,7 +929,8 @@
       },
       {
         code: 'ENTERPRISE', name: '頂級方案', badge: '大型／連鎖', monthlyPrice: 2890, maxStaff: '單店不限員工人數',
-        newebpayUrl: 'https://core.newebpay.com/EPG/班匠_shiftcraft/MMPPX1',
+        newebpayMonthlyUrl: 'https://core.newebpay.com/Period/MS1849819828/gEWPfY',
+        newebpayYearlyUrl: 'https://core.newebpay.com/Period/MS1849819828/tfQqZs',
         desc: '全功能不限人數 + 專屬導入顧問，適合 30 人以上大型門市或連鎖總部',
         features: [
           '含進階方案全部排班、打卡、加班簽核與算薪功能',
@@ -937,6 +940,14 @@
         ],
       },
     ];
+
+    function getPlanNewebpayUrl(plan, billingCycle) {
+      if (!plan) return '';
+      const raw = billingCycle === 'YEARLY'
+        ? (plan.newebpayYearlyUrl || plan.newebpayMonthlyUrl || plan.newebpayUrl || '')
+        : (plan.newebpayMonthlyUrl || plan.newebpayUrl || '');
+      return raw ? encodeURI(raw) : '';
+    }
 
     const PAYMENT_GATEWAYS = [
       { code: 'ECPAY', name: '綠界科技 ECPay', desc: '支援台灣信用卡定期定額 (PeriodPayment)、自動開立 B2B 三聯式電子發票', fee: '信用卡 2.75% · 免年費' },
@@ -3352,13 +3363,13 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       const effectiveStores = m.planCode === 'STARTER' ? 1 : Math.max(1, Number(App.billing.storeCount) || 1);
       App.billing.storeCount = effectiveStores;
       const calc = getPlanMonthlyTotal(m.planCode, effectiveStores, App.billing.billingCycle);
-      const payUrl = calc.plan && calc.plan.newebpayUrl ? encodeURI(calc.plan.newebpayUrl) : '';
+      const payUrl = getPlanNewebpayUrl(calc.plan, App.billing.billingCycle);
 
-      // 真實帳號：開啟藍新金流官方收款頁，不偽造已付款狀態
+      // 真實帳號：開啟藍新金流官方定期定額收款頁，不偽造已付款狀態
       if (!App.auth.isDemo && payUrl) {
         try { window.open(payUrl, '_blank', 'noopener,noreferrer'); } catch (e) {}
         App.billing.checkoutModal = null;
-        App.toast = `已為您開啟「${calc.plan.name}」藍新金流安全付款頁！請於付款備註填寫帳號 ${App.auth.email || ''}，付款完成後 1 個工作天內即正式開通。`;
+        App.toast = `已為您開啟「${calc.plan.name}（${App.billing.billingCycle === 'YEARLY' ? '年繳 8 折' : '月繳'}）」藍新金流定期定額付款頁！付款完成後 1 個工作天內即正式開通。`;
         render();
         return;
       }
@@ -9401,29 +9412,31 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           <!-- 金流授權結帳彈窗 -->
           ${b.checkoutModal ? (() => {
             const c = getPlanMonthlyTotal(b.checkoutModal.planCode, b.storeCount, b.billingCycle);
-            const payUrl = c.plan && c.plan.newebpayUrl ? encodeURI(c.plan.newebpayUrl) : '';
+            const isYearly = b.billingCycle === 'YEARLY';
+            const payUrl = getPlanNewebpayUrl(c.plan, b.billingCycle);
+            const singleStoreCharge = isYearly ? Math.round(c.plan.monthlyPrice * 12 * 0.8) : c.plan.monthlyPrice;
             return `
               <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4" onclick="App.billing.checkoutModal=null;render()">
                 <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-xl text-xs" onclick="event.stopPropagation()">
                   <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <h3 class="text-sm font-bold text-slate-900">前往藍新金流 NewebPay 安全付款</h3>
+                    <h3 class="text-sm font-bold text-slate-900">前往藍新金流 NewebPay 定期定額安全付款</h3>
                     <button onclick="App.billing.checkoutModal=null;render()" class="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
                   </div>
                   <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-1.5">
                     <div class="flex justify-between"><span class="text-slate-500">訂閱方案</span><span class="font-bold text-slate-900">${c.plan.name}</span></div>
                     <div class="flex justify-between"><span class="text-slate-500">門市數量</span><span class="font-bold mono-num">${c.stores} 家門市</span></div>
-                    <div class="flex justify-between"><span class="text-slate-500">計費週期</span><span class="font-bold">${b.billingCycle === 'YEARLY' ? '年繳（8 折優惠）' : '按月訂閱'}</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">計費週期</span><span class="font-bold">${isYearly ? '年繳自動續訂（8 折優惠）' : '按月定期定額（自動續訂）'}</span></div>
                     <div class="flex justify-between"><span class="text-slate-500">安全收款金流</span><span class="font-bold text-[#0F766E]">藍新金流 NewebPay</span></div>
-                    <div class="flex justify-between"><span class="text-slate-500">支援付款方式</span><span class="font-semibold text-slate-700">ATM 轉帳 / 超商代碼 / 台灣 Pay</span></div>
-                    <div class="flex justify-between pt-2 border-t border-slate-200 text-sm"><span class="font-bold text-slate-900">單店月費參考</span><span class="font-bold mono-num text-[#0F766E]">NT$${c.plan.monthlyPrice.toLocaleString()} / 月</span></div>
+                    <div class="flex justify-between"><span class="text-slate-500">付款方式</span><span class="font-semibold text-slate-700">信用卡定期定額（自動扣款）</span></div>
+                    <div class="flex justify-between pt-2 border-t border-slate-200 text-sm"><span class="font-bold text-slate-900">單店每期金額</span><span class="font-bold mono-num text-[#0F766E]">NT$${singleStoreCharge.toLocaleString()} / ${isYearly ? '年' : '月'}</span></div>
                   </div>
                   <div class="rounded-lg bg-teal-50/70 border border-teal-200 p-3 text-[11px] text-teal-900 leading-relaxed">
-                    💡 付款時請於藍新訂單備註填寫您的註冊 Email（<strong class="mono-num">${a.email || '您的登入信箱'}</strong>），付款完成後系統將於 1 個工作天內正式開通／延長訂閱效期；如需急件開通可將收據寄至 <strong>service@shiftcraftai.com</strong>。
+                    💡 付款時請填寫與本系統一致的聯絡姓名／電話或信箱（<strong class="mono-num">${a.email || '您的登入信箱'}</strong>），付款完成後系統將於 1 個工作天內正式開通／延長訂閱效期；如需急件開通可將收據寄至 <strong>service@shiftcraftai.com</strong>。
                   </div>
                   <div class="flex justify-end gap-2">
                     <button onclick="App.billing.checkoutModal=null;render()" class="h-9 px-4 rounded-lg border border-slate-200 font-semibold cursor-pointer">取消</button>
                     ${!a.isDemo && payUrl ? `
-                      <a href="${payUrl}" target="_blank" rel="noopener noreferrer" onclick="App.billing.checkoutModal=null;App.toast='已為您開啟藍新金流安全付款頁，付款完成後 1 個工作天內即正式開通！';setTimeout(()=>render(),100)" class="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer no-underline">
+                      <a href="${payUrl}" target="_blank" rel="noopener noreferrer" onclick="App.billing.checkoutModal=null;App.toast='已為您開啟藍新金流定期定額安全付款頁，付款完成後 1 個工作天內即正式開通！';setTimeout(()=>render(),100)" class="inline-flex items-center justify-center h-9 px-4 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer no-underline">
                         前往藍新金流付款 →
                       </a>
                     ` : `
