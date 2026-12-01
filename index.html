@@ -5377,6 +5377,83 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       }
     }
 
+    function _shiftIsoDateDays(isoDate, deltaDays) {
+      const [y, m, d] = String(isoDate || getTaipeiTodayStr()).split('-').map(Number);
+      const dt = new Date(Date.UTC(y || 2026, (m || 1) - 1, (d || 1) + deltaDays));
+      return dt.toISOString().slice(0, 10);
+    }
+
+    function filterEmployeeLiffHistory(logs, rangeKey, todayStr) {
+      const today = todayStr || getTaipeiTodayStr();
+      const rk = rangeKey || 'LAST_30';
+      if (rk === 'THIS_MONTH') {
+        const ym = today.slice(0, 7);
+        return logs.filter(l => l.date && l.date.startsWith(ym));
+      }
+      if (rk === 'PREV_MONTH') {
+        const [y, m] = today.split('-').map(Number);
+        const py = m === 1 ? y - 1 : y;
+        const pm = m === 1 ? 12 : m - 1;
+        const ym = `${py}-${String(pm).padStart(2, '0')}`;
+        return logs.filter(l => l.date && l.date.startsWith(ym));
+      }
+      const days = rk === 'LAST_90' ? 90 : 30;
+      const minDate = _shiftIsoDateDays(today, -days);
+      return logs.filter(l => l.date && l.date >= minDate);
+    }
+
+    function getEmployeeMissedPunchAlerts(empId, todayStr) {
+      const today = todayStr || getTaipeiTodayStr();
+      const minDate = _shiftIsoDateDays(today, -14);
+      const logs = (App.attendance.logs || []).filter(l => l.employeeId === empId && l.date && l.date >= minDate && l.date < today);
+      const corrs = (App.attendance.corrections || []).filter(c => c.employeeId === empId && (c.status === 'PENDING' || c.status === 'APPROVED'));
+      const corrDates = new Set(corrs.map(c => c.date));
+      const approvedLeaveDates = new Set(
+        (App.liff.requests || [])
+          .filter(r => r.employeeId === empId && r.kind === 'LEAVE' && r.status === 'APPROVED')
+          .map(r => r.date)
+      );
+      const alerts = [];
+      const seenDates = new Set();
+
+      // 1. 有打卡但缺上班或下班卡
+      logs.forEach(l => {
+        if (corrDates.has(l.date) || l.status === 'CORRECTED') return;
+        const missIn = !l.clockIn;
+        const missOut = !l.clockOut;
+        if (missIn || missOut) {
+          seenDates.add(l.date);
+          alerts.push({
+            date: l.date,
+            type: missIn && missOut ? 'MISSING_BOTH' : missIn ? 'MISSING_IN' : 'MISSING_OUT',
+            label: missIn && missOut ? '未打卡' : missIn ? '漏打上班卡' : '漏打下班卡',
+            clockIn: l.clockIn || '',
+            clockOut: l.clockOut || '',
+          });
+        }
+      });
+
+      // 2. 近 14 天內有排班（非休假／非店休／無核准請假）卻完全沒打卡
+      const logDates = new Set(logs.map(l => l.date));
+      (App.sched.shifts || []).forEach(s => {
+        if (s.employeeId !== empId || !s.date || s.date < minDate || s.date >= today) return;
+        if (logDates.has(s.date) || seenDates.has(s.date) || corrDates.has(s.date) || approvedLeaveDates.has(s.date)) return;
+        const tpl = SHIFT_TEMPLATES[s.shiftCode];
+        if (!tpl || tpl.isOff) return;
+        if (typeof getEffectiveDayConfig === 'function' && getEffectiveDayConfig(s.date).isClosed) return;
+        seenDates.add(s.date);
+        alerts.push({
+          date: s.date,
+          type: 'MISSING_BOTH',
+          label: '有排班但未打卡',
+          clockIn: '',
+          clockOut: '',
+        });
+      });
+
+      return alerts.sort((a, b) => b.date.localeCompare(a.date));
+    }
+
     function prefillMissedPunch(empId, date, missingType, existingIn, existingOut) {
       App.attendance.liffEmpId = empId;
       App.attendance.phoneTab = 'MISSED_FORM';
@@ -10111,7 +10188,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                 const todayTpl = todayShift ? SHIFT_TEMPLATES[todayShift.shiftCode] : null;
                 const todaySt = (todayShift && (App.storeSettings.workstations.find(w => w.code === todayShift.station) || STATIONS[todayShift.station])) || null;
                 const todaySchedText = empTodayLog ? empTodayLog.scheduled : (todaySegs.length ? todaySegs.map(g => g.label).join(' / ') : '今日休假');
-                const empHistory = App.attendance.logs.filter(l => l.employeeId === emp.id).sort((a, b) => b.date.localeCompare(a.date));
+                const allEmpHistory = App.attendance.logs.filter(l => l.employeeId === emp.id).sort((a, b) => b.date.localeCompare(a.date));
+                const histRange = App.attendance.liffHistoryRange || 'LAST_30';
+                const empHistory = filterEmployeeLiffHistory(allEmpHistory, histRange, todayTw);
+                const missedAlerts = getEmployeeMissedPunchAlerts(emp.id, todayTw);
                 const gc = App.attendance.geoCheck || { status: 'IDLE' };
                 const geoEnabled = App.storeSettings.geoFenceEnabled !== false;
                 const geoBadge = !geoEnabled
@@ -10131,9 +10211,33 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                 return `
                   <div class="grid grid-cols-2 bg-white rounded-lg p-1 border border-slate-200 font-semibold">
                     <button onclick="App.attendance.phoneTab='PUNCH';render()" class="py-1.5 rounded-md cursor-pointer ${App.attendance.phoneTab==='PUNCH'?'bg-[#06C755] text-white':'text-slate-600'}">現場打卡</button>
-                    <button onclick="App.attendance.phoneTab='MISSED_FORM';render()" class="py-1.5 rounded-md cursor-pointer ${App.attendance.phoneTab==='MISSED_FORM'?'bg-[#06C755] text-white':'text-slate-600'}">漏打卡補登</button>
+                    <button onclick="App.attendance.phoneTab='MISSED_FORM';render()" class="py-1.5 rounded-md cursor-pointer inline-flex items-center justify-center gap-1 ${App.attendance.phoneTab==='MISSED_FORM'?'bg-[#06C755] text-white':'text-slate-600'}">
+                      <span>漏打卡補登</span>
+                      ${missedAlerts.length > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold mono-num ${App.attendance.phoneTab==='MISSED_FORM'?'bg-white text-[#059643]':'bg-rose-500 text-white'}">${missedAlerts.length}</span>` : ''}
+                    </button>
                   </div>
                   ${App.attendance.phoneTab === 'PUNCH' ? `
+                    ${missedAlerts.length > 0 ? `
+                      <!-- 漏打卡自動偵測置頂提醒 -->
+                      <div class="rounded-xl bg-rose-50 border-2 border-rose-300 p-3 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                          <span class="text-xs font-bold text-rose-800">⚠️ 您有 ${missedAlerts.length} 筆漏打卡待補登</span>
+                          <span class="text-[10px] font-semibold text-rose-600">近 14 天自動偵測</span>
+                        </div>
+                        <div class="text-[11px] text-rose-700 leading-relaxed">請盡快送出補卡申請，以免影響本月實計工時與薪資結算：</div>
+                        <div class="space-y-1.5">
+                          ${missedAlerts.slice(0, 3).map(al => `
+                            <div class="flex items-center justify-between gap-2 bg-white rounded-lg px-2.5 py-1.5 border border-rose-200">
+                              <div class="text-[11px]">
+                                <span class="mono-num font-bold text-slate-900">${al.date}</span>
+                                <span class="ml-1.5 font-semibold text-rose-700">${al.label}</span>
+                              </div>
+                              <button type="button" onclick="prefillMissedPunch('${emp.id}','${al.date}','${al.type}','${al.clockIn}','${al.clockOut}')" class="shrink-0 px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-bold cursor-pointer">立即補卡</button>
+                            </div>
+                          `).join('')}
+                        </div>
+                      </div>
+                    ` : ''}
                     <!-- 今日日期與班表對照卡片 -->
                     <div class="bg-white rounded-xl p-4 border border-slate-200 space-y-3">
                       <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
@@ -10186,12 +10290,20 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
 
                     <!-- 歷史打卡紀錄 -->
                     <div class="bg-white rounded-xl p-3.5 border border-slate-200 space-y-2.5">
-                      <div class="flex items-center justify-between border-b border-slate-100 pb-2">
-                        <span class="font-bold text-slate-900">歷史打卡紀錄</span>
-                        <span class="text-[10px] text-slate-500 mono-num">共 ${empHistory.length} 筆</span>
+                      <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2">
+                        <div class="flex items-center gap-1.5">
+                          <span class="font-bold text-slate-900">歷史打卡紀錄</span>
+                          <span class="text-[10px] text-slate-500 mono-num">(${empHistory.length} 筆)</span>
+                        </div>
+                        <select onchange="App.attendance.liffHistoryRange=this.value;render()" class="h-6 px-1.5 rounded border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-700 cursor-pointer">
+                          <option value="LAST_30" ${histRange==='LAST_30'?'selected':''}>近 30 天</option>
+                          <option value="THIS_MONTH" ${histRange==='THIS_MONTH'?'selected':''}>本月</option>
+                          <option value="PREV_MONTH" ${histRange==='PREV_MONTH'?'selected':''}>上月</option>
+                          <option value="LAST_90" ${histRange==='LAST_90'?'selected':''}>近 3 個月</option>
+                        </select>
                       </div>
                       <div class="space-y-2">
-                        ${empHistory.length === 0 ? `<div class="text-center text-slate-400 py-4">尚無歷史打卡紀錄</div>` : empHistory.map(l => {
+                        ${empHistory.length === 0 ? `<div class="text-center text-slate-400 py-4">此區間內尚無打卡紀錄</div>` : empHistory.map(l => {
                           const isMiss = l.status === 'MISSING_IN' || l.status === 'MISSING_OUT';
                           return `
                             <div class="p-2.5 rounded-lg border ${isMiss ? 'border-rose-200 bg-rose-50/40' : 'border-slate-100 bg-slate-50/60'} space-y-1">
