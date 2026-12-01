@@ -13238,80 +13238,153 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
   <!-- ShiftCraft AI 客戶端浮動 AI 客服機器人（自動歸檔至管理系統客戶專屬問題檔案） -->
   <style>
     #sc-ai-bot-fab {
-      position: fixed; right: 20px; bottom: 20px; z-index: 9990;
-      display: inline-flex; align-items: center; gap: 8px;
-      height: 46px; padding: 0 18px; border-radius: 999px; border: none;
-      background: #0f766e; color: #ffffff; font-weight: 600; font-size: 14px;
-      box-shadow: 0 8px 24px rgba(15, 118, 110, 0.32); cursor: pointer;
-      transition: transform 150ms ease, background 150ms ease;
+      position: fixed; right: 22px; bottom: 22px; z-index: 9990;
+      width: 50px; height: 50px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #0f172a; color: #ffffff;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22), 0 2px 6px rgba(15, 23, 42, 0.1);
+      cursor: pointer;
+      transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), background 180ms ease, box-shadow 180ms ease;
     }
-    #sc-ai-bot-fab:hover { background: #115e59; transform: translateY(-2px); }
+    #sc-ai-bot-fab:hover {
+      background: #0f766e;
+      transform: translateY(-2px) scale(1.03);
+      box-shadow: 0 14px 32px rgba(15, 118, 110, 0.28), 0 4px 10px rgba(15, 23, 42, 0.1);
+    }
+    #sc-ai-bot-fab:active { transform: scale(0.96); }
+    #sc-ai-bot-fab .sc-fab-dot {
+      position: absolute; top: 2px; right: 2px;
+      width: 10px; height: 10px; border-radius: 50%;
+      background: #10b981; border: 2px solid #ffffff;
+    }
+    #sc-ai-bot-fab .sc-fab-tip {
+      position: absolute; right: 60px; top: 50%; transform: translateY(-50%) translateX(6px);
+      background: #0f172a; color: #ffffff; font-size: 12px; font-weight: 500;
+      padding: 5px 10px; border-radius: 8px; white-space: nowrap;
+      opacity: 0; pointer-events: none;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+    #sc-ai-bot-fab:hover .sc-fab-tip { opacity: 1; transform: translateY(-50%) translateX(0); }
+    #sc-ai-bot-fab.is-open .sc-fab-tip,
+    #sc-ai-bot-fab.is-open .sc-fab-dot { display: none; }
+    #sc-ai-bot-fab .sc-icon-close { display: none; }
+    #sc-ai-bot-fab.is-open .sc-icon-chat { display: none; }
+    #sc-ai-bot-fab.is-open .sc-icon-close { display: block; }
+
     #sc-ai-bot-drawer {
-      position: fixed; right: 20px; bottom: 76px; z-index: 9991;
-      width: 370px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 104px);
-      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
-      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
-      display: none; flex-direction: column; overflow: hidden;
+      position: fixed; right: 22px; bottom: 84px; z-index: 9991;
+      width: 368px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 110px);
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
+      display: flex; flex-direction: column; overflow: hidden;
+      opacity: 0; pointer-events: none; transform: translateY(10px) scale(0.98);
+      transform-origin: bottom right;
+      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', sans-serif;
     }
-    #sc-ai-bot-drawer.open { display: flex; }
+    #sc-ai-bot-drawer.open { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
     .sc-bot-head {
-      background: #0f766e; color: #fff; padding: 14px 16px;
+      background: #ffffff; color: #0f172a; padding: 14px 16px;
+      border-bottom: 1px solid #f1f5f9;
       display: flex; align-items: center; justify-content: space-between;
+    }
+    .sc-bot-brand { display: flex; align-items: center; gap: 10px; }
+    .sc-bot-avatar {
+      width: 32px; height: 32px; border-radius: 10px;
+      background: #f0fdfa; color: #0f766e; border: 1px solid #ccfbf1;
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
     }
     .sc-bot-msgs {
       flex: 1; overflow-y: auto; padding: 14px; background: #f8fafc;
       display: flex; flex-direction: column; gap: 10px;
     }
     .sc-bot-bubble {
-      max-width: 86%; padding: 10px 13px; border-radius: 12px; font-size: 13.5px;
+      max-width: 85%; padding: 10px 13px; border-radius: 14px; font-size: 13px;
       line-height: 1.55; white-space: pre-wrap; word-break: break-word;
     }
-    .sc-bot-bubble.ai { align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a; }
-    .sc-bot-bubble.user { align-self: flex-end; background: #0f766e; color: #ffffff; }
-    .sc-bot-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 4px; background: #fff; border-top: 1px solid #f1f5f9; }
+    .sc-bot-bubble.ai {
+      align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0;
+      color: #1e293b; border-bottom-left-radius: 4px;
+    }
+    .sc-bot-bubble.user {
+      align-self: flex-end; background: #0f172a; color: #ffffff;
+      border-bottom-right-radius: 4px;
+    }
+    .sc-bot-chips {
+      display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 4px;
+      background: #ffffff; border-top: 1px solid #f1f5f9;
+    }
     .sc-bot-chip {
-      font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1;
-      background: #f8fafc; color: #334155; cursor: pointer;
+      font-size: 11.5px; padding: 4px 10px; border-radius: 999px;
+      border: 1px solid #e2e8f0; background: #f8fafc; color: #475569; cursor: pointer;
+      transition: all 140ms ease;
     }
-    .sc-bot-chip:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
-    .sc-bot-form { display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid #e2e8f0; }
+    .sc-bot-chip:hover { background: #f0fdfa; border-color: #99f6e4; color: #0f766e; }
+    .sc-bot-form {
+      display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+      background: #ffffff; border-top: 1px solid #f1f5f9;
+    }
     .sc-bot-input {
-      flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-size: 13.5px; outline: none;
+      flex: 1; border: 1px solid #e2e8f0; border-radius: 10px; padding: 8px 12px;
+      font-size: 13px; background: #f8fafc; color: #0f172a; outline: none;
+      transition: border-color 140ms ease, background 140ms ease;
     }
-    .sc-bot-input:focus { border-color: #0f766e; }
+    .sc-bot-input:focus { border-color: #0f766e; background: #ffffff; }
     .sc-bot-send {
-      background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 0 14px;
-      font-weight: 600; font-size: 13px; cursor: pointer;
+      width: 34px; height: 34px; border-radius: 10px; border: none;
+      background: #0f766e; color: #ffffff; cursor: pointer; flex-shrink: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      transition: background 140ms ease;
     }
+    .sc-bot-send:hover { background: #115e59; }
+    @media print { #sc-ai-bot-fab, #sc-ai-bot-drawer { display: none !important; } }
   </style>
-  <button id="sc-ai-bot-fab" type="button" aria-label="開啟 AI 客服機器人">
-    <span>🤖</span><span>AI 客服</span>
+  <button id="sc-ai-bot-fab" class="no-print" type="button" aria-label="開啟線上客服">
+    <span class="sc-fab-dot"></span>
+    <span class="sc-fab-tip">線上 AI 客服</span>
+    <svg class="sc-icon-chat" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+    </svg>
+    <svg class="sc-icon-close" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+    </svg>
   </button>
-  <div id="sc-ai-bot-drawer" role="dialog" aria-label="ShiftCraft AI 客服機器人">
+  <div id="sc-ai-bot-drawer" class="no-print" role="dialog" aria-label="ShiftCraft AI 線上客服">
     <div class="sc-bot-head">
-      <div>
-        <div style="font-weight:700;font-size:14.5px;">班匠 AI 客服助手</div>
-        <div style="font-size:11.5px;opacity:0.85;">對話自動歸檔至您的專屬服務紀錄</div>
+      <div class="sc-bot-brand">
+        <span class="sc-bot-avatar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/>
+          </svg>
+        </span>
+        <div>
+          <div style="font-weight:700;font-size:13.5px;letter-spacing:-0.01em;">班匠線上客服</div>
+          <div style="font-size:11px;color:#64748b;">AI 即時協助 · 問題自動歸檔追蹤</div>
+        </div>
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <button id="sc-bot-escalate" type="button" style="background:rgba(255,255,255,0.18);color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11.5px;cursor:pointer;">轉接真人</button>
-        <button id="sc-bot-close" type="button" style="background:transparent;color:#fff;border:none;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
+        <button id="sc-bot-escalate" type="button" style="background:#f8fafc;color:#475569;border:1px solid #e2e8f0;border-radius:8px;padding:4px 9px;font-size:11.5px;font-weight:500;cursor:pointer;">轉接真人</button>
+        <button id="sc-bot-close" type="button" aria-label="關閉" style="background:transparent;color:#94a3b8;border:none;font-size:15px;cursor:pointer;padding:2px 6px;">✕</button>
       </div>
     </div>
     <div id="sc-bot-msgs" class="sc-bot-msgs">
-      <div class="sc-bot-bubble ai">您好！我是班匠 ShiftCraft AI 客服助手 👋
-請問有什麼排班、LINE 打卡、薪資報表或方案問題我可以協助您？所有問題都會同步歸檔，方便客服與技術團隊持續追蹤。</div>
+      <div class="sc-bot-bubble ai">您好，請問在排班、LINE 打卡、薪資報表或方案設定上需要什麼協助？您的提問會同步歸檔，方便客服團隊持續追蹤。</div>
     </div>
     <div class="sc-bot-chips">
       <button type="button" class="sc-bot-chip" data-q="員工用 LINE 打卡顯示超出 GPS 範圍怎麼辦？">LINE 打卡異常</button>
       <button type="button" class="sc-bot-chip" data-q="如何新增第二家分店並同步排班？">多店排班</button>
-      <button type="button" class="sc-bot-chip" data-q="月底薪資與銀行轉帳 CSV 要怎麼匯出？">薪資報表匯出</button>
+      <button type="button" class="sc-bot-chip" data-q="月底薪資與銀行轉帳 CSV 要怎麼匯出？">薪資匯出</button>
       <button type="button" class="sc-bot-chip" data-q="我想升級方案並增加門市數上限">升級方案</button>
     </div>
     <form id="sc-bot-form" class="sc-bot-form">
       <input id="sc-bot-input" class="sc-bot-input" placeholder="輸入您的問題…" autocomplete="off" />
-      <button id="sc-bot-send" type="submit" class="sc-bot-send">送出</button>
+      <button id="sc-bot-send" type="submit" class="sc-bot-send" aria-label="送出">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
     </form>
   </div>
   <script>
@@ -13395,8 +13468,13 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         }
       }
 
-      fab.onclick = () => drawer.classList.toggle('open');
-      closeBtn.onclick = () => drawer.classList.remove('open');
+      function setDrawerOpen(open) {
+        drawer.classList.toggle('open', open);
+        fab.classList.toggle('is-open', open);
+      }
+
+      fab.onclick = () => setDrawerOpen(!drawer.classList.contains('open'));
+      closeBtn.onclick = () => setDrawerOpen(false);
       form.onsubmit = (e) => { e.preventDefault(); sendQuestion(input.value); };
       drawer.querySelectorAll('.sc-bot-chip').forEach((c) => {
         c.onclick = () => sendQuestion(c.dataset.q);
