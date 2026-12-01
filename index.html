@@ -708,7 +708,7 @@
         showBankExportBar: false,
         bankExportFormat: 'GENERIC',
         bankPayDate: '2026-12-05',
-        bankOnlyValid: true,
+        bankOnlyWithAccount: false,
         dispatched: { '2026-11_emp-01': true, '2026-11_emp-02': true, '2026-11_emp-03': true },
         signed: { '2026-11_emp-01': '2026-11-21 09:42' },
         liffEmpId: 'emp-03',
@@ -5761,9 +5761,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         const accountNumber = String(e.accountNumber || '').replace(/[\s-]/g, '').trim();
         const holderName = String(e.accountHolder || (e.nationalityType === 'FOREIGN' && e.passportEnglishName ? e.passportEnglishName : e.name) || '').trim();
         const nationalId = String(e.nationalId || '').trim().toUpperCase();
+        const hasBank = Boolean(bankCode && accountNumber);
+        const payMethod = hasBank ? '銀行薪轉' : '現金領薪';
         const issues = [];
-        if (!bankCode) issues.push('缺少銀行代碼');
-        if (!accountNumber) issues.push('缺少薪轉帳號');
+        if (!hasBank) issues.push('現金領薪（未填帳號）');
         if (slip.netPay <= 0) issues.push('實發金額為 $0');
         return {
           seq: idx + 1,
@@ -5775,7 +5776,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           accountNumber,
           nationalId,
           netPay: slip.netPay,
-          valid: issues.length === 0,
+          hasBank,
+          isCash: !hasBank,
+          payMethod,
+          valid: hasBank && slip.netPay > 0,
           issueText: issues.join('、'),
         };
       });
@@ -5787,33 +5791,49 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       const fmtMeta = BANK_PAYROLL_FORMATS.find(f => f.code === fmtCode) || BANK_PAYROLL_FORMATS[0];
       const payDate = App.payroll.bankPayDate || getDefaultPayDate(mk);
       const payDateCompact = payDate.replace(/-/g, '');
-      const memo = `${mk} 薪資`;
       const allRows = getPayrollBankRows(mk);
-      const targetRows = App.payroll.bankOnlyValid ? allRows.filter(r => r.valid) : allRows;
+      const onlyBank = Boolean(App.payroll.bankOnlyWithAccount);
+      const targetRows = onlyBank ? allRows.filter(r => r.hasBank) : allRows;
 
       if (targetRows.length === 0) {
-        App.toast = '目前沒有符合條件的可轉帳資料，請先至人資建檔補齊員工銀行帳號。';
+        App.toast = onlyBank
+          ? '目前沒有已填銀行帳號的員工；請取消勾選「僅匯出已填銀行帳號」即可包含現金領薪員工下載 CSV。'
+          : '目前尚無員工薪資資料可供匯出。';
         render();
         return;
       }
 
+      const rowMemo = (r) => r.hasBank ? `${mk} 薪資` : `${mk} 薪資（現金領薪）`;
       let headers = [];
       let rows = [];
       if (fmtCode === 'CTBC') {
         headers = ['入帳日期(YYYYMMDD)', '收款銀行代碼', '收款人帳號', '收款人戶名', '轉帳金額', '身分證統一編號', '員工編號', '備註附言'];
-        rows = targetRows.map(r => [payDateCompact, r.bankCode, r.accountNumber, r.holderName, r.netPay, r.nationalId, r.emp.code, memo]);
+        rows = targetRows.map(r => [payDateCompact, r.hasBank ? r.bankCode : '', r.accountNumber, r.holderName, r.netPay, r.nationalId, r.emp.code, rowMemo(r)]);
       } else if (fmtCode === 'CATHAY') {
         headers = ['付款日期', '收款銀行代號', '收款帳號', '收款人戶名', '身分證字號', '交易金額', '附言'];
-        rows = targetRows.map(r => [payDateCompact, r.bankCode, r.accountNumber, r.holderName, r.nationalId, r.netPay, memo]);
+        rows = targetRows.map(r => [payDateCompact, r.hasBank ? r.bankCode : '', r.accountNumber, r.holderName, r.nationalId, r.netPay, rowMemo(r)]);
       } else if (fmtCode === 'ESUN') {
         headers = ['銀行代碼', '收款帳號', '戶名', '轉帳金額', '身分證/統一證號', '入帳日期', '摘要'];
-        rows = targetRows.map(r => [r.bankCode, r.accountNumber, r.holderName, r.netPay, r.nationalId, payDateCompact, memo]);
+        rows = targetRows.map(r => [r.hasBank ? r.bankCode : '', r.accountNumber, r.holderName, r.netPay, r.nationalId, payDateCompact, rowMemo(r)]);
       } else if (fmtCode === 'TAISHIN') {
         headers = ['入帳日', '銀行代號', '收款帳號', '收款戶名', '金額', '身分證字號', '備註'];
-        rows = targetRows.map(r => [payDateCompact, r.bankCode, r.accountNumber, r.holderName, r.netPay, r.nationalId, memo]);
+        rows = targetRows.map(r => [payDateCompact, r.hasBank ? r.bankCode : '', r.accountNumber, r.holderName, r.netPay, r.nationalId, rowMemo(r)]);
       } else {
-        headers = ['序號', '入帳日期', '員工編號', '員工姓名', '收款人戶名', '身分證/居留證號', '收款銀行代碼', '收款銀行名稱', '收款帳號', '實發轉帳金額', '摘要附言'];
-        rows = targetRows.map((r, i) => [i + 1, payDate, r.emp.code, r.emp.name, r.holderName, r.nationalId, r.bankCode, r.bankName, r.accountNumber, r.netPay, memo]);
+        headers = ['序號', '入帳日期', '員工編號', '員工姓名', '發薪方式', '收款人戶名', '身分證/居留證號', '收款銀行代碼', '收款銀行名稱', '收款帳號', '實發金額', '摘要附言'];
+        rows = targetRows.map((r, i) => [
+          i + 1,
+          payDate,
+          r.emp.code,
+          r.emp.name,
+          r.payMethod,
+          r.holderName,
+          r.nationalId,
+          r.hasBank ? r.bankCode : '',
+          r.hasBank ? r.bankName : '',
+          r.accountNumber,
+          r.netPay,
+          rowMemo(r),
+        ]);
       }
 
       const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(csvEscapeCell).join(',')).join('\r\n');
@@ -5827,6 +5847,49 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
 
       const totalAmt = targetRows.reduce((acc, r) => acc + r.netPay, 0);
       App.toast = `已匯出 ${mk} 銀行薪轉 CSV（${fmtMeta.short} · 共 ${targetRows.length} 筆 · 總額 NT$${totalAmt.toLocaleString()}）。`;
+      render();
+    }
+
+    function exportPayrollSummaryCsv() {
+      const mk = App.payroll.monthKey;
+      const allRows = getPayrollBankRows(mk);
+      if (allRows.length === 0) {
+        App.toast = '目前尚無員工薪資資料可供匯出。';
+        render();
+        return;
+      }
+      const headers = [
+        '月份', '員工編號', '員工姓名', '聘僱類型', '發薪方式',
+        '本薪/時薪合計', '津貼與全勤', '加班與假日雙倍薪', '獎金與其他加發', '應發總額',
+        '勞保自付', '健保自付', '請假/遲到/扣款', '實發淨額', '雇主總人事成本',
+        '銀行代碼', '銀行名稱', '薪轉帳號', '備註'
+      ];
+      const rows = allRows.map(r => {
+        const s = r.slip;
+        const allowAndBonus = (s.allowances || 0) + (s.attendanceBonus || 0);
+        const otAndHol = (s.overtimePay || 0) + (s.holidayPay || 0);
+        const bonusExtra = (s.bonus || 0) + (s.extraAdd || 0);
+        const otherDed = (s.sickDeduct || 0) + (s.personalDeduct || 0) + (s.lateDeduct || 0) + (s.missedHoldDeduct || 0) + (s.extraDeduct || 0) + (s.taxWithhold || 0);
+        return [
+          mk, r.emp.code, r.emp.name, r.emp.type, r.payMethod,
+          s.baseOrRegularPay || 0, allowAndBonus, otAndHol, bonusExtra, s.grossPay || 0,
+          s.laborEmp || 0, s.nhiEmp || 0, otherDed, s.netPay || 0, s.employerCost || 0,
+          r.hasBank ? r.bankCode : '', r.hasBank ? r.bankName : '', r.accountNumber,
+          (r.emp && ensurePayrollAtt(mk, r.emp).customNote) || (r.isCash ? '現金領薪' : '')
+        ];
+      });
+
+      const csv = '\uFEFF' + [headers, ...rows].map(r => r.map(csvEscapeCell).join(',')).join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ShiftCraft_薪資明細_${mk}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+
+      const totalAmt = allRows.reduce((acc, r) => acc + r.netPay, 0);
+      App.toast = `已匯出 ${mk} 全店薪資明細 CSV（共 ${allRows.length} 筆 · 實發總額 NT$${totalAmt.toLocaleString()}）。`;
       render();
     }
 
@@ -7549,10 +7612,11 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       const totEmpCost = slips.reduce((a, b) => a + b.employerCost, 0);
       const pendingMissedReqs = App.attendance.corrections.filter(c => c.status === 'PENDING').length;
       const bankRows = App.payroll.showBankExportBar ? getPayrollBankRows(mk) : [];
-      const bankValidRows = bankRows.filter(r => r.valid);
-      const bankExportRows = App.payroll.bankOnlyValid ? bankValidRows : bankRows;
+      const bankTransferRows = bankRows.filter(r => r.hasBank);
+      const cashPayRows = bankRows.filter(r => r.isCash);
+      const onlyBank = Boolean(App.payroll.bankOnlyWithAccount);
+      const bankExportRows = onlyBank ? bankTransferRows : bankRows;
       const bankExportTotal = bankExportRows.reduce((a, b) => a + b.netPay, 0);
-      const bankIssueCount = bankRows.length - bankValidRows.length;
 
       return `
         <div class="space-y-4">
@@ -7679,11 +7743,12 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
             <div class="no-print bg-white border border-teal-200 rounded-xl p-4 space-y-3 text-xs">
               <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <div>
-                  <div class="font-bold text-slate-900 text-sm">銀行整批薪轉 CSV 匯出</div>
-                  <div class="text-[11px] text-slate-500 mt-0.5">UTF-8 (含 BOM) 標準格式，自動帶入員工薪轉銀行代碼、帳號、戶名（外籍員工優先帶護照英文戶名）與本月實發淨額</div>
+                  <div class="font-bold text-slate-900 text-sm">薪資明細與銀行薪轉 CSV 匯出</div>
+                  <div class="text-[11px] text-slate-500 mt-0.5">UTF-8 (含 BOM) 標準格式，支援「銀行薪轉」與「現金領薪（免填銀行帳號）」直接下載匯出</div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2">
                   <span class="px-2.5 py-1 rounded-lg bg-teal-50 text-[#0F766E] font-bold mono-num">預計匯出 ${bankExportRows.length} 筆 · NT$${bankExportTotal.toLocaleString()}</span>
+                  <button onclick="exportPayrollSummaryCsv()" class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-bold cursor-pointer">${ICONS.download} 下載全店薪資明細 CSV</button>
                   <button onclick="exportPayrollBankCsv()" class="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer">${ICONS.download} 立即下載薪轉 CSV</button>
                 </div>
               </div>
@@ -7697,10 +7762,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                   <input type="date" value="${App.payroll.bankPayDate || getDefaultPayDate(mk)}" onchange="App.payroll.bankPayDate=this.value;render()" class="h-8 px-2.5 rounded-lg border border-slate-200 bg-white mono-num font-bold" />
                 </label>
                 <label class="flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
-                  <input type="checkbox" ${App.payroll.bankOnlyValid ? 'checked' : ''} onchange="App.payroll.bankOnlyValid=this.checked;render()" />
-                  僅匯出帳號完整且實發 &gt; $0 之員工
+                  <input type="checkbox" ${onlyBank ? 'checked' : ''} onchange="App.payroll.bankOnlyWithAccount=this.checked;render()" />
+                  僅匯出已填銀行帳號之員工（排除現金領薪）
                 </label>
-                ${bankIssueCount > 0 ? `<span class="px-2 py-0.5 rounded-md bg-rose-50 text-rose-700 font-semibold">尚有 ${bankIssueCount} 筆帳號缺漏或實發為 $0</span>` : `<span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">全體 ${bankValidRows.length} 筆帳號檢核通過</span>`}
+                <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-semibold">銀行薪轉 ${bankTransferRows.length} 筆 · 現金領薪 ${cashPayRows.length} 筆</span>
               </div>
               <div class="overflow-x-auto border border-slate-100 rounded-lg">
                 <table class="w-full border-collapse text-left min-w-[640px] text-[11px]">
@@ -7710,22 +7775,22 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                       <th class="p-2.5">收款人戶名</th>
                       <th class="p-2.5">銀行代碼與名稱</th>
                       <th class="p-2.5">薪轉帳號</th>
-                      <th class="p-2.5 text-right">轉帳金額</th>
-                      <th class="p-2.5 text-right">檢核狀態</th>
+                      <th class="p-2.5 text-right">實發金額</th>
+                      <th class="p-2.5 text-right">發薪方式 / 狀態</th>
                     </tr>
                   </thead>
                   <tbody>
                     ${bankRows.map(r => `
-                      <tr class="border-b border-slate-100 last:border-b-0 ${r.valid ? '' : 'bg-rose-50/40'}">
+                      <tr class="border-b border-slate-100 last:border-b-0 ${r.hasBank ? '' : 'bg-amber-50/35'}">
                         <td class="p-2.5 font-semibold text-slate-900">${r.emp.name} <span class="text-slate-400 mono-num">(${r.emp.code})</span></td>
                         <td class="p-2.5 font-semibold text-slate-700">${r.holderName || '—'}</td>
-                        <td class="p-2.5 mono-num text-slate-600">${r.bankCode ? `${r.bankCode} ${r.bankName}` : '<span class="text-rose-600">未設定</span>'}</td>
-                        <td class="p-2.5 mono-num font-semibold text-slate-800">${r.accountNumber || '<span class="text-rose-600">缺少帳號</span>'}</td>
+                        <td class="p-2.5 mono-num text-slate-600">${r.hasBank ? `${r.bankCode} ${r.bankName}` : '<span class="text-slate-400">—（現金）</span>'}</td>
+                        <td class="p-2.5 mono-num font-semibold text-slate-800">${r.accountNumber || '<span class="text-amber-700">現金領薪</span>'}</td>
                         <td class="p-2.5 mono-num text-right font-bold text-[#0F766E]">NT$${r.netPay.toLocaleString()}</td>
                         <td class="p-2.5 text-right">
-                          ${r.valid
-                            ? `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">可轉帳</span>`
-                            : `<span class="text-rose-600 font-semibold mr-1.5">${r.issueText}</span><button onclick="startEditHr('${r.emp.id}')" class="underline text-[#0F766E] font-bold cursor-pointer">補填</button>`}
+                          ${r.hasBank
+                            ? `<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold">銀行薪轉</span>`
+                            : `<span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800 font-semibold mr-1.5">現金領薪</span><button onclick="startEditHr('${r.emp.id}')" class="underline text-[#0F766E] font-semibold cursor-pointer">補填帳號</button>`}
                         </td>
                       </tr>
                     `).join('')}
@@ -12475,6 +12540,26 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '(單店 15 名在職員工內)': { en: '(Up to 15 staff/store)', ja: '(1店舗15名まで)' },
       '(單店 30 名在職員工內)': { en: '(Up to 30 staff/store)', ja: '(1店舗30名まで)' },
       '(單店不限員工人數)': { en: '(Unlimited staff/store)', ja: '(1店舗人数無制限)' },
+      // Holiday status badges with icon prefixes & Cash/Bank Payroll CSV
+      '✅ 後勤固定制（依法放假）': { en: '✅ Back-Office Fixed (Statutory Off)', ja: '✅ 間接固定制（法定休業）' },
+      '✅ 後勤固定制（依政府行事曆）': { en: '✅ Back-Office Fixed (Gov Calendar)', ja: '✅ 間接固定制（政府カレンダー準拠）' },
+      '✅ 國定假日放假': { en: '✅ National Holiday Off', ja: '✅ 祝日休み' },
+      '📅 撞門市公休・須補假': { en: '📅 Store Closed Overlap · Comp Day', ja: '📅 定休日重複・振休必須' },
+      '📅 撞例假日・須補假': { en: '📅 Mandatory Rest Overlap · Comp Day', ja: '📅 法定休日重複・振休必須' },
+      '📅 撞休息日・須補假': { en: '📅 Rest Day Overlap · Comp Day', ja: '📅 休息日重複・振休必須' },
+      '薪資明細與銀行薪轉 CSV 匯出': { en: 'Payroll Summary & Bank Transfer CSV Export', ja: '給与明細・銀行振込CSV出力' },
+      'UTF-8 (含 BOM) 標準格式，支援「銀行薪轉」與「現金領薪（免填銀行帳號）」直接下載匯出': { en: 'UTF-8 (with BOM) CSV supporting both Bank Transfer and Cash Pay (no bank account required)', ja: 'UTF-8（BOM付）標準形式。銀行振込・現金払い（口座不要）のどちらもそのままダウンロード可能' },
+      '下載全店薪資明細 CSV': { en: 'Download Full Payroll CSV', ja: '全店給与明細CSVをダウンロード' },
+      '僅匯出已填銀行帳號之員工（排除現金領薪）': { en: 'Only export staff with bank accounts (exclude cash pay)', ja: '銀行口座登録済スタッフのみ出力（現金払いを除外）' },
+      '發薪方式 / 狀態': { en: 'Pay Method / Status', ja: '支給方法 / 状態' },
+      '實發金額': { en: 'Net Pay', ja: '差引支給額' },
+      '—（現金）': { en: '— (Cash)', ja: '—（現金）' },
+      '現金領薪': { en: 'Cash Pay', ja: '現金払い' },
+      '現金領薪（未填帳號）': { en: 'Cash Pay (No Bank Acct)', ja: '現金払い（口座未設定）' },
+      '銀行薪轉': { en: 'Bank Transfer', ja: '銀行振込' },
+      '補填帳號': { en: 'Add Bank', ja: '口座登録' },
+      '目前尚無員工薪資資料可供匯出。': { en: 'No employee payroll data available to export.', ja: '出力できる従業員給与データがありません。' },
+      '目前沒有已填銀行帳號的員工；請取消勾選「僅匯出已填銀行帳號」即可包含現金領薪員工下載 CSV。': { en: 'No staff with bank accounts found. Uncheck "Only export staff with bank accounts" to include cash-paid staff.', ja: '銀行口座登録済のスタッフがいません。「銀行口座登録済スタッフのみ出力」のチェックを外すと現金払いスタッフも含めて出力できます。' },
     };
 
     const I18N_PATTERNS = [
@@ -12798,6 +12883,14 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^\((\d+) 筆\)$/, { en: '($1 records)', ja: '($1件)' }],
       [/^已為您開啟「(.+?)（(年繳 8 折|月繳)）」藍新金流定期定額付款頁！付款完成後 1 個工作天內即正式開通。$/, { en: 'Opened NewebPay recurring payment page for "$1 ($2)"! Activation completes within 1 business day.', ja: '「$1（$2）」のNewebPay定期課金ページを開きました！決済完了後1営業日以内に開通します。' }],
       [/^（體驗預覽）已切換至「(.+?)」（(\d+) 店 · NT\$([\d,]+)）。$/, { en: '(Demo Preview) Switched to "$1" ($2 store(s) · NT$$$3).', ja: '（デモプレビュー）「$1」（$2店舗・NT$$$3）へ切り替えました。' }],
+      [/^銀行薪轉 (\d+) 筆 · 現金領薪 (\d+) 筆$/, { en: '$1 Bank Transfer · $2 Cash Pay', ja: '銀行振込 $1名・現金払い $2名' }],
+      [/^已匯出 (.+?) 全店薪資明細 CSV（共 (\d+) 筆 · 實發總額 NT\$([\d,]+)）。$/, { en: 'Exported $1 Full Payroll CSV ($2 staff · Total Net NT$$$3).', ja: '$1 全店給与明細CSVを出力しました（全$2名・差引支給合計 NT$$$3）。' }],
+      [/^💰 雙倍時薪 ([\d.]+)h \((.+?)\)$/, { en: '💰 Double Pay $1h ($2)', ja: '💰 休日2倍時給 $1h ($2)' }],
+      [/^💰 雙倍薪 \+(\d+)日 \((.+?)\)$/, { en: '💰 Double Pay +$1d ($2)', ja: '💰 休日2倍給与 +$1日 ($2)' }],
+      [/^💰 未補假 \((\d+)日\) 一併折發工資$/, { en: '💰 Cash Out Unassigned Comp Days ($1d)', ja: '💰 未振替休日 ($1日) を一括買取り' }],
+      [/^✅ 已排補休 (\d+) 日$/, { en: '✅ $1 Comp Day(s) Scheduled', ja: '✅ 振休 $1日 配置済' }],
+      [/^⚠️ 尚欠補假 (\d+) 日（已補 (\d+)\/(\d+)）$/, { en: '⚠️ $1 Comp Day(s) Owed ($2/$3 taken)', ja: '⚠️ 振休残 $1日（取得済 $2/$3）' }],
+      [/^📅 (.+?)・須補假$/, { en: '📅 $1 · Comp Day Req.', ja: '📅 $1・振休必須' }],
       [/^(\d{2}-\d{2}) (.+)$/, { en: '$1 $2', ja: '$1 $2' }],
     ];
 
@@ -12926,6 +13019,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       ['下班簽退', 'Clock Out', '退勤打刻'],
       ['實打', 'Actual', '実打刻'],
       ['排班預估', 'Est.', '予測'],
+      ['缺少銀行代碼', 'Missing Bank Code', '銀行コード未設定'],
+      ['缺少薪轉帳號', 'Missing Account', '口座番号未設定'],
+      ['實發金額為 $0', 'Net Pay $0', '支給額 $0'],
+      ['現金領薪（未填帳號）', 'Cash Pay (No Acct)', '現金払い（口座未設定）'],
       [' 公里', ' km', ' km'],
       [' 公尺', ' m', ' m'],
       [' 分鐘。', ' min.', '分。'],
