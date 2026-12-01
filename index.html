@@ -12569,6 +12569,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '收銀': { en: 'Cashier', ja: 'レジ' },
       '廚房': { en: 'Kitchen', ja: '厨房' },
       '備料': { en: 'Prep', ja: '仕込み' },
+      '店長線上簽核中心（請假單 / 調班單 / 加班單）': { en: 'Manager Approval Center (Leave / Swaps / Overtime)', ja: '店長オンライン承認センター（休暇・交代・残業）' },
     };
 
     const I18N_PATTERNS = [
@@ -12903,6 +12904,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^✅ 已排補休 (\d+) 日$/, { en: '✅ $1 Comp Day(s) Scheduled', ja: '✅ 振休 $1日 配置済' }],
       [/^⚠️ 尚欠補假 (\d+) 日（已補 (\d+)\/(\d+)）$/, { en: '⚠️ $1 Comp Day(s) Owed ($2/$3 taken)', ja: '⚠️ 振休残 $1日（取得済 $2/$3）' }],
       [/^📅 (.+?)・須補假$/, { en: '📅 $1 · Comp Day Req.', ja: '📅 $1・振休必須' }],
+      [/^已立加班單 \(([\d.]+)h\)$/, { en: 'OT Filed ($1h)', ja: '残業申請済 ($1h)' }],
       [/^(\d{2}-\d{2}) (.+)$/, { en: '$1 $2', ja: '$1 $2' }],
     ];
 
@@ -13039,6 +13041,11 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       ['未核准', 'Rejected', '却下'],
       ['上班打卡', 'Clock In', '出勤打刻'],
       ['下班簽退', 'Clock Out', '退勤打刻'],
+      ['請假單', 'Leave Request', '休暇申請'],
+      ['調班單', 'Shift Swap', 'シフト交代'],
+      ['加班單', 'Overtime', '残業申請'],
+      ['補卡單', 'Punch Fix', '打刻修正'],
+      ['・總店', ' · Main Store', '・本店'],
       ['實打', 'Actual', '実打刻'],
       ['排班預估', 'Est.', '予測'],
       ['缺少銀行代碼', 'Missing Bank Code', '銀行コード未設定'],
