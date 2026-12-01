@@ -6964,7 +6964,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                           const hol = TAIWAN_HOLIDAYS_2026.find(h => h.date === d.date);
                           return `
                             <th onclick="jumpSchedToDate('${d.date}')" title="${hol ? `${hol.name}（${hol.law}）` : `${d.shortDate} ${d.dayLabel}`}" class="p-1.5 text-center border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-teal-50 ${hol ? (hol.kind === '選舉日' ? 'bg-indigo-100/70 text-indigo-900' : hol.kind === '補假' ? 'bg-slate-200/70 text-slate-700' : 'bg-amber-100/70 text-amber-900') : isClosed ? 'bg-slate-100/80 text-slate-400' : (d.isPeak ? 'bg-amber-50/50 text-amber-800' : '')}">
-                              <div class="text-[10px]">${d.dayLabel.replace('週','')}</div>
+                              <div class="text-[10px]">${App.lang === 'zh-TW' ? d.dayLabel.replace('週','') : d.dayLabel}</div>
                               <div class="mono-num font-bold">${d.dayNum}</div>
                               ${hol ? `<div class="text-[9px] leading-tight font-bold px-1 rounded mt-0.5 ${hol.kind === '選舉日' ? 'bg-indigo-600 text-white' : hol.kind === '補假' ? 'bg-slate-500 text-white' : 'bg-amber-600 text-white'}">${hol.kind === '選舉日' ? '選' : hol.kind === '補假' ? '補' : '假'}</div>` : ''}
                             </th>
