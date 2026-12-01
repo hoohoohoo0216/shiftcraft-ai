@@ -1,17 +1,16 @@
 {
   "name": "shiftcraft-admin-portal",
-  "description": "ShiftCraft AI 雲端客戶帳號、訂閱紀錄、AI 客服歸檔與問題追蹤 Agent 管理系統",
   "env": {
     "ADMIN_PASSWORD": {
-      "description": "管理員後台登入密碼（預設 shiftcraft2026，建議改為您的專屬密碼）",
+      "description": "管理員後台登入密碼（預設 shiftcraft2026）",
       "value": "shiftcraft2026"
     },
     "AGENT_API_KEY": {
-      "description": "AI Agent 呼叫 REST API 使用的密鑰（自動隨機產生）",
+      "description": "AI Agent 呼叫 REST API 使用的密鑰",
       "generator": "secret"
     },
     "SESSION_SECRET": {
-      "description": "登入 Session 簽章密鑰（自動隨機產生）",
+      "description": "登入 Session 簽章密鑰",
       "generator": "secret"
     },
     "SUPABASE_URL": {
@@ -19,21 +18,20 @@
       "value": "https://cgbivmurzkvyjreoqpds.supabase.co"
     },
     "SUPABASE_SERVICE_ROLE_KEY": {
-      "description": "選填：Supabase Service Role Key（留空則先以模擬測試模式運作，之後可隨時補填）",
+      "description": "選填：Supabase Service Role Key（留空先以模擬模式運作）",
       "required": false
     },
     "EMAIL_PROVIDER": {
-      "description": "郵件服務模式（MOCK / RESEND / SMTP，預設 MOCK 模擬測試）",
+      "description": "郵件模式（MOCK / RESEND / SMTP）",
       "value": "MOCK"
     },
     "GEMINI_API_KEY": {
-      "description": "選填：Gemini API Key（可使用 Google AI Pro 每月 $10 抵免額；留空則使用內建班匠知識庫）",
+      "description": "選填：Gemini API Key（留空使用內建知識庫）",
       "required": false
     }
   },
   "options": {
     "allow-unauthenticated": true,
-    "memory": "512Mi",
-    "region": "asia-east1"
+    "memory": "512Mi"
   }
 }
