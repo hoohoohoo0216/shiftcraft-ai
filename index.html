@@ -1025,7 +1025,10 @@
 
     function updatePasswordStrengthDom(boxId, password, email) {
       const el = document.getElementById(boxId);
-      if (el) el.innerHTML = renderPasswordStrengthBarHtml(password, email);
+      if (el) {
+        el.innerHTML = renderPasswordStrengthBarHtml(password, email);
+        if (typeof translateAppDom === 'function') translateAppDom(el, App.lang);
+      }
     }
 
     function _bytesToHex(bytes) {
@@ -2396,7 +2399,7 @@
     function unbindEmployeeLineByManager(empId) {
       const emp = App.employees.find(e => e.id === empId);
       if (!emp || !emp.lineUserId) return;
-      if (!confirm(`確定要解除「${emp.name}（${emp.code}）」的 LINE 綁定嗎？解除後該員工下次從 LINE 開啟即可重新選擇身分。`)) return;
+      if (!confirm(tr(`確定要解除「${emp.name}（${emp.code}）」的 LINE 綁定嗎？解除後該員工下次從 LINE 開啟即可重新選擇身分。`))) return;
       const oldUid = emp.lineUserId;
       delete emp.lineUserId;
       delete emp.lineDisplayName;
@@ -2426,7 +2429,7 @@
           render();
         });
       } else {
-        window.prompt('請複製此門市專屬 LINE 員工連結：', link);
+        window.prompt(tr('請複製此門市專屬 LINE 員工連結：'), link);
       }
     }
 
@@ -2467,6 +2470,7 @@
         </div>
       </body></html>`);
       w.document.close();
+      if (typeof translatePopupDoc === 'function') translatePopupDoc(w);
     }
 
     function renderStoreQrModal() {
@@ -3713,6 +3717,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           badge.className = 'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--border)] bg-slate-50 text-slate-500 text-xs font-medium';
           badge.innerHTML = '<span>本週人力佔營收比</span><strong class="mono-num">—</strong>';
         }
+        if (typeof translateAppDom === 'function') translateAppDom(badge, App.lang);
       }
       scheduleCloudPush();
     }
@@ -5724,6 +5729,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 250); };<\/script>
       </body></html>`);
       w.document.close();
+      if (typeof translatePopupDoc === 'function') translatePopupDoc(w);
     }
 
     const BANK_PAYROLL_FORMATS = [
@@ -6753,8 +6759,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                 ${(Number(App.sched.weekOffset) || 0) !== 0 ? `<button onclick="App.sched.weekOffset=0;App.sched.selectedDate=getVisibleWeekDays()[0].date;render()" class="h-7 px-2.5 rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] font-semibold cursor-pointer">回到本週</button>` : ''}
               </div>
               <div class="flex items-center gap-1.5 flex-wrap">
-                <button onclick="if(confirm('確定要將前一週的班表複製到目前顯示的這一週嗎？'))copyPrevWeekSchedule()" class="h-7 px-2.5 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-semibold cursor-pointer">📋 複製前一週</button>
-                <button onclick="if(confirm('確定要依相同星期對應，將前一個月的班表複製到本月嗎？'))copyPrevMonthSchedule()" class="h-7 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold cursor-pointer">📋 複製前一個月</button>
+                <button onclick="if(confirm(tr('確定要將前一週的班表複製到目前顯示的這一週嗎？')))copyPrevWeekSchedule()" class="h-7 px-2.5 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-semibold cursor-pointer">📋 複製前一週</button>
+                <button onclick="if(confirm(tr('確定要依相同星期對應，將前一個月的班表複製到本月嗎？')))copyPrevMonthSchedule()" class="h-7 px-2.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold cursor-pointer">📋 複製前一個月</button>
                 <button onclick="App.sched.viewMode='WEEK_OVERVIEW';render()" class="h-7 px-3 rounded-lg font-bold cursor-pointer transition ${App.sched.viewMode==='WEEK_OVERVIEW'?'bg-[#0F766E] text-white':'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'}">全週總覽</button>
                 <button onclick="App.sched.viewMode='MONTH_GRID';render()" class="h-7 px-3 rounded-lg font-bold cursor-pointer transition ${App.sched.viewMode==='MONTH_GRID'?'bg-[#0F766E] text-white':'border border-slate-200 bg-white hover:bg-slate-50 text-slate-700'}">📅 整月預排總覽</button>
               </div>
@@ -9772,7 +9778,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                       ${unboundEmps.map(e => `
                         <button
                           type="button"
-                          onclick="if(confirm('確定將您的 LINE 帳號綁定為「${e.name}（${e.code}）」嗎？'))bindLineUserToEmployee('${e.id}')"
+                          onclick="if(confirm(tr('確定將您的 LINE 帳號綁定為「${e.name}（${e.code}）」嗎？')))bindLineUserToEmployee('${e.id}')"
                           class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-[#06C755] hover:bg-emerald-50/50 transition flex items-center justify-between gap-2 text-left cursor-pointer"
                         >
                           <div class="min-w-0">
@@ -9857,7 +9863,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
               ` : (!isMgr ? `
                 <div class="px-2.5 py-1.5 rounded-lg bg-black/15 text-[11px] font-bold flex items-center justify-between gap-2">
                   <span class="truncate">${boundEmp ? `✅ 已綁定：${boundEmp.name} (${boundEmp.code})` : `登入員工：${lineProf ? lineProf.displayName : emp.name} (${emp.code})`}</span>
-                  ${boundEmp ? `<button onclick="if(confirm('確定要解除目前的 LINE 綁定並重新選擇姓名嗎？'))unbindLineUser()" class="shrink-0 px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white cursor-pointer text-[10px]">綁錯人？重綁</button>` : ''}
+                  ${boundEmp ? `<button onclick="if(confirm(tr('確定要解除目前的 LINE 綁定並重新選擇姓名嗎？')))unbindLineUser()" class="shrink-0 px-2 py-0.5 rounded bg-white/20 hover:bg-white/30 text-white cursor-pointer text-[10px]">綁錯人？重綁</button>` : ''}
                 </div>
               ` : '')}
             </div>
@@ -10416,7 +10422,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       if (mEl) mEl.textContent = 'NT$' + fixedM.toLocaleString();
       const tEl = document.getElementById('hr-live-tax');
       if (tEl) {
-        tEl.textContent = '所得稅預扣率：' + taxRate + '%';
+        tEl.textContent = tr('所得稅預扣率：' + taxRate + '%');
         tEl.className = taxRate > 0 ? 'text-rose-600' : 'text-[#0F766E]';
       }
       // 依預估月薪自動帶入勞保與健保級距（若人資已手動指定則保留原選擇）
@@ -10434,7 +10440,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       if (idEl) {
         const v = validateIdOrArc(f.nationalId);
         if (v) {
-          idEl.textContent = v.msg;
+          idEl.textContent = tr(v.msg);
           idEl.className = 'text-[11px] font-semibold mt-1 ' + (v.valid ? 'text-emerald-600' : 'text-rose-600');
         } else {
           idEl.textContent = '';
@@ -12067,6 +12073,408 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '已複製門市專屬入口！請貼到 LINE「Keep 筆記」或門市群組置頂即可隨時請假。（店長可至「店鋪設定 → 基本資料」填入官方帳號 ID 啟用一鍵加好友）': { en: 'Copied store portal link! Paste to LINE Keep Memo or group announcement. (Managers can add OA ID in Store Settings → Basic Info.)', ja: '店舗専用リンクをコピーしました！LINEのKeepメモや店舗グループに固定してください（店舗設定→基本情報で公式ID設定可）。' },
       '已解除 LINE 員工綁定，請重新選擇您的姓名。': { en: 'Unbound LINE staff identity. Please select your name again.', ja: 'LINEスタッフ連携を解除しました。氏名を再選択してください。' },
       '⚠️ 目前尚無已綁定 LINE 的通知對象（店長／代理人／老闆）！請先用手機掃門市 QR Code 綁定自己的名字，並在右側管理員名單指派角色。': { en: '⚠️ No LINE-bound recipient (Manager / Deputy / Owner) found! Scan the store QR Code on your phone to bind your name and assign a role on the right.', ja: '⚠️ LINE連携済みの通知先（店長／代理／オーナー）がいません。スマホで店舗QRコードをスキャンして氏名を連携し、右側で権限を割り当ててください。' },
+      // Auth Forgot Password, Password Strength & Errors
+      '📧 重設登入密碼': { en: '📧 Reset Password', ja: '📧 パスワード再設定' },
+      '忘記密碼？透過信箱安全重設': { en: 'Forgot Password? Reset via Email', ja: 'パスワードをお忘れですか？メールで安全に再設定' },
+      '輸入您註冊的企業 Email，系統將寄送一次性安全重設連結至您的信箱': { en: 'Enter your registered work email to receive a one-time secure reset link', ja: 'ご登録のビジネスEmailを入力すると、1回限りの安全な再設定リンクを送信します' },
+      '註冊用企業 Email *': { en: 'Registered Work Email *', ja: '登録用ビジネスEmail *' },
+      '寄送中…': { en: 'Sending...', ja: '送信中…' },
+      '寄送密碼重設連結': { en: 'Send Password Reset Link', ja: 'パスワード再設定リンクを送信' },
+      '更新中…': { en: 'Updating...', ja: '更新中…' },
+      '連線處理中…': { en: 'Connecting...', ja: '接続処理中…' },
+      '強度：過弱': { en: 'Strength: Weak', ja: '強度：弱い' },
+      '強度：尚可': { en: 'Strength: Fair', ja: '強度：普通' },
+      '強度：良好': { en: 'Strength: Good', ja: '強度：良好' },
+      '強度：高強度': { en: 'Strength: Strong', ja: '強度：強力' },
+      '✓ 10 碼以上': { en: '✓ 10+ chars', ja: '✓ 10文字以上' },
+      '○ 10 碼以上': { en: '○ 10+ chars', ja: '○ 10文字以上' },
+      '✓ 英文大寫': { en: '✓ Uppercase', ja: '✓ 英大文字' },
+      '○ 英文大寫': { en: '○ Uppercase', ja: '○ 英大文字' },
+      '✓ 英文小寫': { en: '✓ Lowercase', ja: '✓ 英小文字' },
+      '○ 英文小寫': { en: '○ Lowercase', ja: '○ 英小文字' },
+      '✓ 數字': { en: '✓ Number', ja: '✓ 数字' },
+      '○ 數字': { en: '○ Number', ja: '○ 数字' },
+      '✓ 非弱密碼': { en: '✓ Not common', ja: '✓ 推測困難' },
+      '○ 非弱密碼': { en: '○ Not common', ja: '○ 推測困難' },
+      '長度至少需 10 碼': { en: 'At least 10 characters', ja: '10文字以上必要' },
+      '須包含英文大寫 (A–Z)': { en: 'Must include uppercase (A–Z)', ja: '英大文字(A–Z)が必要' },
+      '須包含英文小寫 (a–z)': { en: 'Must include lowercase (a–z)', ja: '英小文字(a–z)が必要' },
+      '須包含數字 (0–9)': { en: 'Must include a digit (0–9)', ja: '数字(0–9)が必要' },
+      '不可使用常見弱密碼或帳號名稱': { en: 'Cannot use common weak passwords or account name', ja: '一般的な弱いパスワードやアカウント名は使用不可' },
+      '驗證連結有效，請設定您的新高強度密碼。': { en: 'Reset link verified. Please set your new strong password.', ja: '認証リンクを確認しました。新しい強力パスワードを設定してください。' },
+      '目前無法連線雲端帳號服務，請檢查網路後重試。': { en: 'Cannot connect to cloud account service. Check your network and retry.', ja: 'クラウドアカウントサービスに接続できません。通信環境を確認して再試行してください。' },
+      '請輸入您註冊時使用的 Email 帳號。': { en: 'Please enter the email address you registered with.', ja: '登録時に使用したEmailアドレスを入力してください。' },
+      '✅ 密碼已重設完成！請使用您的新密碼登入後台。': { en: '✅ Password reset complete! Sign in with your new password.', ja: '✅ パスワードを再設定しました！新しいパスワードでログインしてください。' },
+      '請輸入正確的 Email 帳號。': { en: 'Please enter a valid email address.', ja: '正しいEmailアドレスを入力してください。' },
+      '兩次輸入的密碼不一致，請重新確認。': { en: 'Passwords do not match. Please verify.', ja: '入力されたパスワードが一致しません。再確認してください。' },
+      '請輸入餐飲品牌或門市名稱。': { en: 'Please enter your brand or store name.', ja: 'ブランド名または店舗名を入力してください。' },
+      '請輸入登入密碼。': { en: 'Please enter your password.', ja: 'ログインパスワードを入力してください。' },
+      '這個 Email 已經註冊過了，請切到「業者帳號登入」直接登入。': { en: 'This email is already registered. Switch to "Owner Sign In".', ja: 'このEmailは登録済みです。「オーナーログイン」からログインしてください。' },
+      '您的 Email 尚未完成驗證，請先至信箱點擊驗證連結後再登入。': { en: 'Your email is not verified yet. Click the verification link in your inbox first.', ja: 'Emailの認証が未完了です。メール内の認証リンクをクリックしてからログインしてください。' },
+      '雲端帳號資料表尚未建立，請管理員先在 Supabase 執行建表腳本。': { en: 'Cloud account table not initialized. Run the SQL schema in Supabase first.', ja: 'クラウドアカウントテーブルが未作成です。SupabaseでSQLを実行してください。' },
+      '已安全登出系統。': { en: 'Signed out securely.', ja: '安全にログアウトしました。' },
+      '⚠️ 您目前的密碼尚未符合最新高強度標準（至少 10 碼且含英文大小寫與數字），建議立即於下方更換新密碼以保護員工個資與薪資資料。': { en: '⚠️ Your current password does not meet the strong password standard (10+ chars with upper, lower, and digits). Update it below to protect staff & payroll data.', ja: '⚠️ 現在のパスワードは最新の強力基準（英大小文字・数字含む10文字以上）を満たしていません。個人情報・給与保護のため変更をおすすめします。' },
+      // Subscription Banners, Gates, Cloud & Multi-Store
+      '⏰ 免費試用即將到期': { en: '⏰ Free Trial Ending Soon', ja: '⏰ 無料トライアル終了間近' },
+      '⏰ 訂閱即將到期：': { en: '⏰ Subscription Expiring Soon:', ja: '⏰ 契約期限間近：' },
+      '天後到期（': { en: 'days left (Expires ', ja: '日後に期限切れ（' },
+      '），請提前續約以免影響門市使用。': { en: '). Please renew early to avoid service interruption.', ja: '）。継続利用のためお早めに更新してください。' },
+      '前往續約': { en: 'Renew Now', ja: '更新する' },
+      '方案已到期': { en: 'Plan Expired', ja: '契約期限切れ' },
+      '14 天免費試用中': { en: '14-Day Free Trial', ja: '14日間無料トライアル中' },
+      '體驗模式': { en: 'Demo Mode', ja: 'デモモード' },
+      '體驗模式無期限': { en: 'Unlimited Demo Mode', ja: 'デモモード（無期限）' },
+      '已到期': { en: 'Expired', ja: '期限切れ' },
+      'LINE 員工請假、調班、加班申請，店長單一窗口 LINE 即時推播簽核，以及核准後自動連動加班費／補休與薪資結算': { en: 'LINE staff leave, swap & overtime requests, single-approver LINE push notifications, and automatic sync to OT pay / comp-off & payroll', ja: 'LINEでの休暇・交代・残業申請、店長単独窓口へのLINE即時通知、承認後の残業代・代休・給与への自動連携' },
+      '自訂門市工作站最低人力、早／晚／跨夜班別模板，並與 24 小時智慧排班時間軸即時連動': { en: 'Custom workstation minimum staffing, morning/evening/overnight shift templates synced live with the 24-hour smart shift timeline', ja: '店舗ポジション別最低人員や早番・遅番・深夜シフトテンプレートを自由に設定し、24時間シフト表へ即時連動' },
+      '單日／全週／整月智慧排班、國定假日雙倍薪與一例一休防呆檢查、LINE 請假調班加班簽核，以及單店 30 名員工額度與多門市加購': { en: 'Daily/weekly/monthly smart scheduling, holiday double-pay & labor law checks, LINE leave/swap/OT approvals, 30 staff/store & multi-store add-ons', ja: '日別・週間・月間シフト作成、祝日2倍給与・労基法チェック、LINE休暇・交代・残業承認、1店舗30名枠＆多店舗追加' },
+      '新分店名稱（例：新竹巨城店）': { en: 'New branch name (e.g. Xinyi Store)', ja: '新支店名（例：新宿店）' },
+      '地區（選填）': { en: 'Region (Optional)', ja: 'エリア（任意）' },
+      '建立': { en: 'Create', ja: '作成' },
+      '🟢 雲端同步': { en: '🟢 Cloud Synced', ja: '🟢 クラウド同期' },
+      '🟢 雲端同步中': { en: '🟢 Cloud Syncing', ja: '🟢 クラウド同期中' },
+      '🟢 雲端即時連線中': { en: '🟢 Live Cloud Connected', ja: '🟢 クラウド即時接続中' },
+      '⏳ 連線中': { en: '⏳ Connecting', ja: '⏳ 接続中' },
+      '🔴 雲端錯誤': { en: '🔴 Cloud Error', ja: '🔴 クラウドエラー' },
+      '🔴 連線發生錯誤': { en: '🔴 Connection Error', ja: '🔴 接続エラー' },
+      '💾 單機模式（尚未連雲端）': { en: '💾 Local Mode (Cloud Off)', ja: '💾 ローカルモード（未接続）' },
+      '中斷連線': { en: 'Disconnect', ja: '接続解除' },
+      '門市員工 LINE QR Code': { en: 'Store Staff LINE QR Code', ja: '店舗スタッフ LINE QRコード' },
+      '💡 尚未填寫 LINE 官方帳號 ID（填入後員工綁定即可一鍵加好友）': { en: '💡 LINE Official Account ID not set (add it to enable 1-tap Add Friend after binding)', ja: '💡 LINE公式アカウントID未設定（入力すると連携後にワンタップ友だち追加可能）' },
+      '去設定': { en: 'Configure', ja: '設定へ' },
+      '請複製此門市專屬 LINE 員工連結：': { en: 'Copy this store LINE staff link:', ja: '店舗専用LINEスタッフURLをコピー：' },
+      // Scheduling Week / Month Grid & Confirms
+      '回到本週': { en: 'This Week', ja: '今週に戻る' },
+      '確定要將前一週的班表複製到目前顯示的這一週嗎？': { en: 'Copy last week\'s schedule into the currently displayed week?', ja: '前週のシフトを現在表示中の週へコピーしますか？' },
+      '確定要依相同星期對應，將前一個月的班表複製到本月嗎？': { en: 'Copy last month\'s schedule into this month by matching weekdays?', ja: '前月のシフトを同じ曜日対応で今月へコピーしますか？' },
+      '複製前一週班表': { en: 'Copy Previous Week', ja: '前週シフトをコピー' },
+      '複製前一個月班表': { en: 'Copy Previous Month', ja: '前月シフトをコピー' },
+      '◀ 上個月': { en: '◀ Prev Month', ja: '◀ 前月' },
+      '下個月 ▶': { en: 'Next Month ▶', ja: '翌月 ▶' },
+      '點擊任一格可直接排班，點擊日期可切換單日時間軸': { en: 'Click any cell to schedule; click a date to open its daily timeline', ja: 'セルをクリックでシフト編集、日付クリックで日別タイムラインへ切替' },
+      '📅 本月國定假日／選舉日：': { en: '📅 Public Holidays / Election Days This Month:', ja: '📅 今月の祝日・選挙日：' },
+      '員工 / 月總時數': { en: 'Staff / Monthly Hours', ja: 'スタッフ / 月間合計時間' },
+      '尚無在職員工資料，請先至「人事建檔」新增員工。': { en: 'No active staff yet. Add staff in HR Onboarding first.', ja: '在籍スタッフがいません。先に「人事登録」で追加してください。' },
+      '一': { en: 'Mon', ja: '月' },
+      '二': { en: 'Tue', ja: '火' },
+      '三': { en: 'Wed', ja: '水' },
+      '四': { en: 'Thu', ja: '木' },
+      '五': { en: 'Fri', ja: '金' },
+      '六': { en: 'Sat', ja: '土' },
+      '選': { en: 'Elec', ja: '選' },
+      '補': { en: 'Comp', ja: '振' },
+      '假': { en: 'Hol', ja: '祝' },
+      '例': { en: 'Off', ja: '法休' },
+      '國休': { en: 'Hol', ja: '祝休' },
+      '國定休': { en: 'Holiday', ja: '祝休' },
+      '國假補休': { en: 'Hol Comp', ja: '振休' },
+      '全天放假': { en: 'Full Day Off', ja: '終日休み' },
+      '補休一日': { en: '1 Comp Day', ja: '振替休日1日' },
+      '國定假日放假 (勞基法§37)': { en: 'National Holiday Off (LSA §37)', ja: '法定祝日休み (労基法§37)' },
+      '國定假日補休 (撞例/休補假)': { en: 'Holiday Comp Day (Deferred)', ja: '祝日振替休日' },
+      '早班': { en: 'Morning', ja: '早番' },
+      '晚班': { en: 'Evening', ja: '遅番' },
+      '中班': { en: 'Mid', ja: '中番' },
+      '大夜': { en: 'Night', ja: '深夜' },
+      '兩頭班': { en: 'Split', ja: '中抜け' },
+      '尖峰': { en: 'Peak', ja: 'ピーク' },
+      '尖峰時段': { en: 'Peak Hours', ja: 'ピーク時間帯' },
+      '點擊排班': { en: 'Click to schedule', ja: 'クリックしてシフト設定' },
+      '新增排班': { en: 'Add Shift', ja: 'シフト追加' },
+      '調整班次': { en: 'Edit Shift', ja: 'シフト編集' },
+      '未指定工作站（可至店鋪與權限新增）': { en: 'No workstation assigned (add in Store & Roles)', ja: 'ポジション未指定（店舗・権限で追加可）' },
+      '00:00–24:00 (24小時)': { en: '00:00–24:00 (24h)', ja: '00:00–24:00 (24時間)' },
+      // HR Vault, Preview, Lock & Defaults
+      '人事個資僅限「老闆」與「人資」存取': { en: 'HR Personal Data Restricted to Owner & HR', ja: '人事個人情報は「オーナー」と「人事」のみ閲覧可能' },
+      '為保護員工身分證、居留證與銀行存摺帳號，此模組已加密鎖定，僅老闆及人資專員可檢視與編輯。': { en: 'To protect IDs, ARC records, and bank accounts, this module is encrypted and limited to Owners and HR Specialists.', ja: '身分証・居留証・銀行口座保護のため暗号化ロックされています。オーナーと人事担当のみ閲覧・編集できます。' },
+      '重算級距': { en: 'Recalc Tier', ja: '等級再計算' },
+      '後勤不排班': { en: 'Back-Office (No Shift)', ja: '間接部門（シフト外）' },
+      '已綁定': { en: 'Bound', ja: '連携済' },
+      '解除綁定': { en: 'Unbind', ja: '連携解除' },
+      '外僑居留證 ARC 正面': { en: 'ARC Front', ja: '居留証 ARC 表面' },
+      '外僑居留證 ARC 反面': { en: 'ARC Back', ja: '居留証 ARC 裏面' },
+      '國民身分證正面': { en: 'National ID Front', ja: '国民身分証 表面' },
+      '國民身分證反面': { en: 'National ID Back', ja: '国民身分証 裏面' },
+      '工作許可函 / 依親證明': { en: 'Work Permit / Spouse Proof', ja: '就労許可証 / 配偶者証明' },
+      '台灣薪轉存摺封面': { en: 'Taiwan Bank Passbook Cover', ja: '台湾銀行通帳 表紙' },
+      '未編號': { en: 'No ID', ja: '番号未設定' },
+      '已採 AES-256 加密儲存於門市雲端資料庫・所有檔案均已套用防盜用浮水印': { en: 'AES-256 encrypted in store cloud database · All files protected with anti-theft watermark', ja: '店舗クラウドDBにAES-256暗号化保存・全ファイルに盗用防止透かし適用済' },
+      '下載浮水印副本': { en: 'Download Watermarked Copy', ja: '透かし入りコピーをDL' },
+      '尚未上傳': { en: 'Not Uploaded', ja: '未アップロード' },
+      '尚未上傳此證件': { en: 'Document not uploaded yet', ja: 'この書類は未アップロードです' },
+      '證件放大預覽': { en: 'Document Zoom Preview', ja: '書類拡大プレビュー' },
+      '下載副本': { en: 'Download Copy', ja: 'コピーをDL' },
+      '正職夥伴': { en: 'Full-Time Staff', ja: '正社員スタッフ' },
+      '計時夥伴': { en: 'Part-Time Crew', ja: 'パート・アルバイト' },
+      '外籍正職夥伴': { en: 'Foreign FT Staff', ja: '外国籍正社員' },
+      '外籍計時夥伴': { en: 'Foreign PT Crew', ja: '外国籍パート' },
+      '外籍僑外生 PT・外場/內場': { en: 'Foreign Student PT · Floor/Kitchen', ja: '留学生PT・ホール/キッチン' },
+      '無法連線雲端 AI 辨識': { en: 'Cannot connect to Cloud AI OCR', ja: 'クラウドAI読取に接続できません' },
+      'Supabase hr-ocr 尚未關閉 Verify JWT（HTTP 401）': { en: 'Verify JWT still enabled on Supabase hr-ocr (HTTP 401)', ja: 'Supabase hr-ocrのVerify JWTが有効です（HTTP 401）' },
+      'Supabase 尚未部署名為 hr-ocr 的 Edge Function（HTTP 404）': { en: 'Edge Function "hr-ocr" not deployed on Supabase (HTTP 404)', ja: 'SupabaseにEdge Function「hr-ocr」が未デプロイです（HTTP 404）' },
+      'Supabase Secrets 尚未設定 GEMINI_API_KEY': { en: 'GEMINI_API_KEY not set in Supabase Secrets', ja: 'Supabase SecretsにGEMINI_API_KEYが未設定です' },
+      'AI 辨識逾時（請更新最新版 hr-ocr 並確認網路順暢）': { en: 'AI OCR timed out (update hr-ocr to latest & check network)', ja: 'AI読取がタイムアウトしました（最新hr-ocrと通信環境を確認）' },
+      '雲端 AI 辨識暫時無法使用': { en: 'Cloud AI OCR temporarily unavailable', ja: 'クラウドAI読取は一時的に利用できません' },
+      '尚未設定 Supabase 連線': { en: 'Supabase connection not configured', ja: 'Supabase接続が未設定です' },
+      'OCR 引擎載入失敗': { en: 'Failed to load OCR engine', ja: 'OCRエンジンの読み込みに失敗しました' },
+      // Payroll Editor, Empty State, Holidays & Print Ledger
+      '尚未建立員工資料': { en: 'No Employees Added Yet', ja: '従業員データが未登録です' },
+      '請先至「人事建檔」新增門市員工與薪資設定，系統就會自動計算每月薪資、勞健保與電子薪資條。': { en: 'Add store staff & pay settings in HR Onboarding first to auto-calculate monthly payroll, insurance, and e-payslips.', ja: '先に「人事登録」で従業員と給与設定を登録すると、毎月の給与・労健保・電子明細が自動計算されます。' },
+      '前往人事建檔新增員工': { en: 'Go to HR Onboarding', ja: '人事登録へ進む' },
+      '本月無國定假日或選舉投票日（常態計薪月份）': { en: 'No public holidays or election days this month (standard pay month)', ja: '今月は祝日・選挙日がありません（通常給与月）' },
+      '完成編輯': { en: 'Done Editing', ja: '編集完了' },
+      '修改後即時重算薪資條、全店總表與銀行薪轉 CSV': { en: 'Edits immediately recalculate payslips, store summary & bank CSV', ja: '変更すると明細・全店総表・銀行振込CSVを即時再計算します' },
+      '正常工時 (h)': { en: 'Regular Hours (h)', ja: '通常労働時間 (h)' },
+      '平日加班前2h (×1.34)': { en: 'Weekday OT 1–2h (×1.34)', ja: '平日残業 前2h (×1.34)' },
+      '平日加班後2h (×1.67)': { en: 'Weekday OT 3–4h (×1.67)', ja: '平日残業 後2h (×1.67)' },
+      '休息日加班前2h': { en: 'Rest Day OT 1–2h', ja: '休息日残業 前2h' },
+      '休息日加班3-8h': { en: 'Rest Day OT 3–8h', ja: '休息日残業 3–8h' },
+      '病假時數 (半薪)': { en: 'Sick Leave Hours (50%)', ja: '病欠時間 (半給)' },
+      '事假時數 (扣薪)': { en: 'Personal Leave Hours (Unpaid)', ja: '私用休暇時間 (無給)' },
+      '遲到累計 (分鐘)': { en: 'Total Late (mins)', ja: '遅刻累計 (分)' },
+      '本月績效獎金 ($)': { en: 'Monthly Bonus ($)', ja: '当月インセンティブ ($)' },
+      '其他加發 ($)': { en: 'Other Earnings ($)', ja: 'その他支給 ($)' },
+      '其他扣項 ($)': { en: 'Other Deductions ($)', ja: 'その他控除 ($)' },
+      '其他扣項': { en: 'Other Deductions', ja: 'その他控除' },
+      '假日雙倍工時 (h)': { en: 'Holiday Double-Pay Hours (h)', ja: '祝日2倍時給時間 (h)' },
+      '本月法定國定假日／選舉日出勤或未補假折現勾選（正職每勾 1 日加發 1 日工資）：': { en: 'Check statutory holidays/election days worked or cashed out (FT: +1 day pay per checked date):', ja: '今月の法定祝日・選挙日の出勤または未振替買取り（正社員：チェック1日ごとに+1日分給与）：' },
+      '人事算薪備註（顯示於薪資單）': { en: 'HR Payroll Note (shown on payslip)', ja: '人事給与備考（明細に表示）' },
+      '例：補發上月加班費、代扣制服費等': { en: 'e.g. Retroactive OT pay, uniform deduction', ja: '例：前月残業代精算、制服代控除など' },
+      '依約定由公司負擔員工勞健保自負額（本月薪資不扣勞健保）': { en: 'Employer covers employee insurance shares per agreement (no LI/NHI deducted this month)', ja: '契約により従業員負担分の労健保を会社負担（今月控除なし）' },
+      '實打': { en: 'Actual Punch', ja: '実打刻' },
+      '排班預估': { en: 'Schedule Est.', ja: 'シフト予測' },
+      '外籍無投票權': { en: 'Foreign (No Voting Day)', ja: '外国籍（選挙権なし）' },
+      '後勤固定制（依法放假）': { en: 'Back-Office Fixed (Statutory Off)', ja: '間接固定制（法定休業）' },
+      '後勤固定制（依政府行事曆）': { en: 'Back-Office Fixed (Gov Calendar)', ja: '間接固定制（政府カレンダー準拠）' },
+      '店休未出勤': { en: 'Store Closed (Off)', ja: '店舗休業（出勤なし）' },
+      '選舉日未出勤（不另補假）': { en: 'Election Day Off (No Comp Day)', ja: '選挙日休み（振休なし）' },
+      '國定假日放假': { en: 'National Holiday Off', ja: '祝日休み' },
+      '撞門市公休': { en: 'Overlaps Store Closed Day', ja: '店舗定休日と重複' },
+      '撞例假日': { en: 'Overlaps Mandatory Rest Day', ja: '法定休日と重複' },
+      '撞休息日': { en: 'Overlaps Rest Day', ja: '休息日と重複' },
+      '排班對齊＋超時簽核': { en: 'Schedule-Aligned + OT Approval', ja: 'シフト基準＋残業承認' },
+      '實打實計': { en: 'Exact Punch Minutes', ja: '実打刻計算' },
+      // Print Payroll Ledger & Print QR Poster
+      '🖨️ 立即列印 / 另存 PDF': { en: '🖨️ Print / Save as PDF', ja: '🖨️ 今すぐ印刷 / PDF保存' },
+      '結算人數：': { en: 'Total Staff: ', ja: '集計人数：' },
+      '編號': { en: 'Code', ja: '番号' },
+      '聘僱': { en: 'Type', ja: '雇用' },
+      '津貼＋全勤': { en: 'Allowances + Bonus', ja: '手当＋皆勤' },
+      '加班＋假日': { en: 'OT + Holiday', ja: '残業＋祝日' },
+      '獎金 / 加發': { en: 'Bonus / Extra', ja: '賞与 / 追加' },
+      '勞保自付': { en: 'Labor Ins.', ja: '労保負担' },
+      '健保自付': { en: 'NHI', ja: '健保負担' },
+      '請假/遲到/其他扣': { en: 'Leave/Late/Other Ded.', ja: '休暇/遅刻/他控除' },
+      '實發淨額': { en: 'Net Pay', ja: '差引支給額' },
+      '全店應發薪資總額：': { en: 'Store Gross Payroll: ', ja: '店舗総支給額：' },
+      '全店實發入帳總額：': { en: 'Store Net Disbursement: ', ja: '店舗差引支給総額：' },
+      '雇主總人事成本（含勞退 6% 及雇主勞健保）：': { en: 'Total Employer Cost (incl. 6% Pension & Ins.): ', ja: '事業主総人件費（退職金6%・会社負担保険込）：' },
+      '製表 / 人資簽章：': { en: 'Prepared / HR Sign:', ja: '作成 / 人事印：' },
+      '店長 / 主管複核：': { en: 'Manager Review:', ja: '店長 / 上長確認：' },
+      '負責人核准：': { en: 'Owner Approval:', ja: '代表者承認：' },
+      '班匠 ShiftCraft · 員工專屬系統': { en: 'ShiftCraft AI · Staff Portal', ja: '班匠 ShiftCraft・スタッフ専用システム' },
+      '手機掃描即可看班表、打卡、請假、查薪資條': { en: 'Scan on mobile for shifts, clock-in, leave & payslips', ja: 'スマホでスキャンしてシフト・打刻・休暇・給与明細を確認' },
+      '打開手機': { en: 'Open', ja: 'スマホで' },
+      '或相機掃描上方 QR Code': { en: 'or camera to scan the QR Code above', ja: 'またはカメラで上のQRコードをスキャン' },
+      '首次開啟請選擇自己的名字按「': { en: 'First time: select your name and tap "', ja: '初回は自分の氏名を選び「' },
+      '加入並': { en: 'Add &', ja: '追加して' },
+      '釘選官方帳號': { en: 'Pin Official Account', ja: '公式アカウントをピン留め' },
+      '，以後在家點選單即可': { en: ', then use the bottom menu anytime for', ja: 'すると、自宅からでもメニューで' },
+      '請假 / 看班表 / 領薪資條': { en: 'Leave / Shifts / Payslips', ja: '休暇申請 / シフト確認 / 給与明細' },
+      '（換手機免重掃）': { en: '(no re-scan on new phone)', ja: '（機種変更時も再スキャン不要）' },
+      '請張貼於門市員工休息室或打卡區 · 班匠 ShiftCraft AI': { en: 'Post in staff break room or clock-in area · ShiftCraft AI', ja: '店舗の休憩室や打刻エリアに掲示してください・班匠 ShiftCraft AI' },
+      // Leave, Attendance & Settings Edge States
+      '此篩選條件下尚無簽核單據': { en: 'No approval requests match this filter', ja: 'この条件に一致する申請はありません' },
+      '加班單': { en: 'Overtime', ja: '残業申請' },
+      '核准・領加班費': { en: 'Approve · OT Pay', ja: '承認・残業代支給' },
+      '核准・轉補休': { en: 'Approve · Comp-Off', ja: '承認・代休振替' },
+      '，年度終結未休畢須折發工資。各店可自訂優於勞基法之天數。': { en: '; unused days must be paid out at year-end. Stores may grant more than statutory minimums.', ja: '。年度末の未消化分は買取義務あり。店舗独自の上乗せ設定も可能。' },
+      '；屆期未休畢須依原加班費率折發工資。人資可直接於下方欄位維護時數。': { en: '; unused hours must be paid at original OT rates upon expiry. HR can edit balances below.', ja: '。期限内未消化分は元の残業率で支給必須。下の欄で直接編集可能。' },
+      '未填到職日': { en: 'Hire date unset', ja: '入社日未設定' },
+      '到職日格式待確認': { en: 'Check hire date format', ja: '入社日形式要確認' },
+      '未滿半年': { en: '<6 mos', ja: '半年未満' },
+      '滿半年': { en: '6+ mos', ja: '半年以上' },
+      '· 已自訂': { en: '· Custom', ja: '・カスタム済' },
+      '清除日期': { en: 'Clear Dates', ja: '日付クリア' },
+      '正職提早下班：依一般早退檢核': { en: 'FT Early Out: Standard early-leave check', ja: '正社員早退：通常の早退チェックを適用' },
+      '此篩選條件下尚無出勤打卡紀錄': { en: 'No attendance records match this filter', ja: 'この条件に一致する勤怠記録はありません' },
+      '提早離店（不計早退）': { en: 'Early Release (No Penalty)', ja: '早上がり（早退扱いなし）' },
+      '✓ 核准超時': { en: '✓ Approve OT', ja: '✓ 超過承認' },
+      '依排班': { en: 'By Shift', ja: 'シフト通り' },
+      '點擊改為依排班計薪': { en: 'Click to pay by scheduled shift', ja: 'クリックしてシフト基準に変更' },
+      '✓ 已核准超時': { en: '✓ OT Approved', ja: '✓ 超過承認済' },
+      '點擊改為核准超時照實計薪': { en: 'Click to approve actual overtime pay', ja: 'クリックして超過実働支給に変更' },
+      '依排班計薪': { en: 'Paid by Shift', ja: 'シフト基準支給' },
+      '＋轉加班費': { en: '+ To OT Pay', ja: '＋残業代へ' },
+      '編輯班別模板': { en: 'Edit Shift Template', ja: 'シフトテンプレートを編集' },
+      '取消編輯': { en: 'Cancel Edit', ja: '編集キャンセル' },
+      '儲存修改': { en: 'Save Changes', ja: '変更を保存' },
+      '選填（未填將引導存 Keep）': { en: 'Optional (guides to LINE Keep if empty)', ja: '任意（未入力時はKeep保存を案内）' },
+      '(隔日 +1)': { en: '(+1 Next Day)', ja: '(翌日 +1)' },
+      'PT 超時寬限：下班打卡超過排班時間': { en: 'PT OT Grace: Clock-out exceeding shift by', ja: 'PT超過猶予：シフト終了から' },
+      '分鐘以上，即標示「超時待核准」': { en: 'mins+ is flagged "Pending OT Approval"', ja: '分以上超過で「超過承認待ち」表示' },
+      '已啟用：正職提早下班視為同意放行，不計早退扣薪。': { en: 'Enabled: FT early clock-out counts as approved release (no early-leave penalty).', ja: '有効：正社員の早上がりは承認扱いとし早退控除しません。' },
+      '已關閉：正職提早下班將依一般早退檢核。': { en: 'Disabled: FT early clock-out follows standard early-leave rules.', ja: '無効：正社員の早退は通常基準でチェックします。' },
+      '已啟用 GPS 圍籬打卡驗證。': { en: 'GPS geofence punch verification enabled.', ja: 'GPSジオフェンス打刻認証を有効にしました。' },
+      '已暫時停用 GPS 圍籬驗證（員工於任何地點皆可打卡）。': { en: 'GPS geofence paused (staff can clock in from anywhere).', ja: 'GPSジオフェンスを一時停止しました（どこからでも打刻可能）。' },
+      '⏳ 定位中…': { en: '⏳ Locating...', ja: '⏳ 測位中…' },
+      '清除 IP': { en: 'Clear IP', ja: 'IPクリア' },
+      '⚠️ GPS 圍籬目前已停用（所有地點皆可打卡）': { en: '⚠️ GPS Geofence Disabled (Clock-in allowed anywhere)', ja: '⚠️ GPSジオフェンス無効中（全地点で打刻可能）' },
+      '🟡 尚未設定已綁定 LINE 的店長或老闆': { en: '🟡 No LINE-bound Manager or Owner configured yet', ja: '🟡 LINE連携済みの店長またはオーナーが未設定です' },
+      '未綁 LINE': { en: 'LINE Unbound', ja: 'LINE未連携' },
+      '已啟用雙重驗證 (2FA)。': { en: 'Two-factor authentication (2FA) enabled.', ja: '二段階認証 (2FA) を有効にしました。' },
+      '已關閉雙重驗證。': { en: 'Two-factor authentication (2FA) disabled.', ja: '二段階認証を無効にしました。' },
+      '年繳折算月費': { en: 'Annualized Monthly', ja: '年払い月額換算' },
+      '按月收費': { en: 'Monthly Billing', ja: '月払い' },
+      '年繳（8 折優惠）': { en: 'Annual (20% Off)', ja: '年払い（20%OFF）' },
+      '待付款': { en: 'Pending', ja: '未払い' },
+      // LINE LIFF Drawer, Mobile Empty States, GPS & Approval Cards
+      'LINE LIFF 員工端': { en: 'LINE LIFF Staff App', ja: 'LINE LIFF スタッフ画面' },
+      'LINE LIFF 已連線': { en: 'LINE LIFF Connected', ja: 'LINE LIFF 接続済' },
+      '門市尚未建立員工資料': { en: 'No Store Staff Configured Yet', ja: '店舗スタッフが未登録です' },
+      '請老闆先在「人事建檔」新增第一位員工，員工就能使用 LINE 打卡、看班表、請假與領薪資條。': { en: 'Please ask the Owner to add your first employee in HR Onboarding to enable LINE clock-in, shifts, leave, and payslips.', ja: 'オーナーが「人事登録」で最初のスタッフを登録すると、LINE打刻・シフト・休暇・給与明細が利用できます。' },
+      '前往人事建檔': { en: 'Go to HR Onboarding', ja: '人事登録へ' },
+      '目前沒有可綁定的未綁定員工': { en: 'No Unbound Staff Available', ja: '連携可能な未連携スタッフがいません' },
+      '門市所有在職員工皆已完成 LINE 綁定，或尚未建檔。請聯繫店長協助確認。': { en: 'All active store staff are already bound to LINE or not added yet. Please contact your Store Manager.', ja: '在籍スタッフ全員がLINE連携済みか未登録です。店長へご確認ください。' },
+      '確定要解除目前的 LINE 綁定並重新選擇姓名嗎？': { en: 'Unbind your current LINE identity and select your name again?', ja: '現在のLINE連携を解除して氏名を選び直しますか？' },
+      '🎉 綁定完成！建議釘選官方帳號方便在家請假': { en: '🎉 Bound! Pin our Official Account for easy access', ja: '🎉 連携完了！公式アカウントをピン留めしましょう' },
+      '您已加入官方帳號，建議點下方開啟並長按聊天室「釘選置頂」，以後在家點底部選單就能請假、看班表；換手機系統也會自動辨識。': { en: 'You\'re already a friend! Open and pin the chat to request leave or view shifts from home—even on a new phone.', ja: '友だち追加済みです！チャットを開いてピン留めすると、自宅からでも下部メニューで休暇申請やシフト確認ができます。' },
+      '全部已讀': { en: 'Mark All Read', ja: 'すべて既読' },
+      '近期加班申請紀錄': { en: 'Recent Overtime Requests', ja: '最近の残業申請履歴' },
+      '加班費': { en: 'OT Pay', ja: '残業代' },
+      '待審核': { en: 'Pending', ja: '審査待ち' },
+      '尚無申請與審核紀錄': { en: 'No request or review history yet', ja: '申請・承認履歴はまだありません' },
+      '未啟用圍籬': { en: 'Geofence Off', ja: 'ジオフェンス無効' },
+      '⏳ 定位驗證中…': { en: '⏳ Verifying GPS...', ja: '⏳ 位置確認中…' },
+      '定位驗證中…': { en: 'Verifying GPS...', ja: '位置確認中…' },
+      '✅ 門市 Wi-Fi 通過': { en: '✅ Store Wi-Fi Verified', ja: '✅ 店舗Wi-Fi認証OK' },
+      '⚠️ 定位未通過': { en: '⚠️ Location Failed', ja: '⚠️ 位置認証失敗' },
+      '員工送出新請假、調班、加班或補卡單時，將即時推播至此': { en: 'New leave, swap, overtime, and punch-fix requests will appear here live', ja: 'スタッフの新規休暇・交代・残業・打刻修正申請がリアルタイムに届きます' },
+      '加班簽核通知': { en: 'Overtime Approval Request', ja: '残業承認通知' },
+      '核准加班費': { en: 'Approve OT Pay', ja: '残業代で承認' },
+      '核准轉補休': { en: 'Approve Comp-Off', ja: '代休で承認' },
+      '請假申請': { en: 'Leave Request', ja: '休暇申請' },
+      '調班申請': { en: 'Shift Swap Request', ja: 'シフト交代申請' },
+      '加班申請': { en: 'Overtime Request', ja: '残業申請' },
+      '補打卡申請': { en: 'Punch Fix Request', ja: '打刻修正申請' },
+      '此裝置或瀏覽器不支援 GPS 定位功能。': { en: 'This device or browser does not support GPS geolocation.', ja: 'この端末またはブラウザはGPS位置情報に対応していません。' },
+      '無法解析手機 GPS 座標，請重試。': { en: 'Unable to parse mobile GPS coordinates. Please retry.', ja: 'スマホのGPS座標を解析できませんでした。再試行してください。' },
+      '無法取得手機定位，請確認已開啟定位權限後再試。': { en: 'Unable to get location. Ensure location permission is enabled and retry.', ja: '位置情報を取得できません。位置情報権限をオンにして再試行してください。' },
+      '手機未允許位置存取權限！請到手機設定開啟 LINE／瀏覽器定位權限後再打卡。': { en: 'Location permission denied! Enable location access for LINE/browser in phone settings.', ja: '位置情報の権限が拒否されています。端末設定でLINE／ブラウザの位置情報を許可してください。' },
+      '目前無法偵測 GPS 訊號（請移至訊號較佳處或開啟精準位置）。': { en: 'GPS signal unavailable (move to better reception or enable Precise Location).', ja: 'GPS信号を受信できません（受信良好な場所へ移動するか正確な位置情報をオンにしてください）。' },
+      'GPS 定位逾時，請重新點擊「重新定位」或再次打卡。': { en: 'GPS timed out. Tap "Relocate" or try clocking in again.', ja: 'GPS測位がタイムアウトしました。「再測位」または再度打刻してください。' },
+      'LINE 打卡（未啟用圍籬）': { en: 'LINE Punch (No Geofence)', ja: 'LINE打刻（ジオフェンス無効）' },
+      '門市尚未設定 GPS 座標，請通知店長至「店鋪與權限 → GPS 圍籬與 Wi-Fi 打卡」完成設定。': { en: 'Store GPS coordinates not configured. Ask the Manager to set them in Store & Roles → GPS Geofence.', ja: '店舗のGPS座標が未設定です。店長へ「店舗・権限→GPSジオフェンス」での設定をご依頼ください。' },
+      '門市 Wi-Fi IP 驗證': { en: 'Store Wi-Fi IP Verified', ja: '店舗Wi-Fi IP認証' },
+      '✅ 門市 Wi-Fi 網路驗證通過，可正常打卡。': { en: '✅ Store Wi-Fi network verified. Ready to clock in.', ja: '✅ 店舗Wi-Fi認証OK。通常通り打刻できます。' },
+      '現場尖峰忙碌延後收班': { en: 'Late closing due to peak rush', ja: 'ピーク混雑のため閉店作業延長' },
+      '剛剛 (LINE LIFF)': { en: 'Just now (LINE LIFF)', ja: 'たった今 (LINE LIFF)' },
+      '剛剛由出勤紀錄建立': { en: 'Just created from attendance log', ja: '勤怠記録から作成済' },
+      '已透過 LINE 核准並同步排班、假別與薪資': { en: 'Approved via LINE; shifts, leave & payroll synced', ja: 'LINEで承認済・シフト・休暇・給与に同期済' },
+      '已透過 LINE 駁回，請另行協調': { en: 'Rejected via LINE; please coordinate separately', ja: 'LINEで却下・別途調整してください' },
+      '已核准，系統已同步排班、假別與薪資': { en: 'Approved; shifts, leave & payroll synced', ja: '承認済・シフト・休暇・給与に同期済' },
+      '未核准，請另行協調': { en: 'Not approved; please coordinate separately', ja: '却下・別途調整してください' },
+      '依勞基法第 24 條：前 2 小時 1.34 倍、第 3 小時起 1.67 倍，核准後自動寫入當月薪資結算。': { en: 'LSA Art.24: 1.34x for first 2h, 1.67x from 3rd hour; auto-synced to monthly payroll once approved.', ja: '労基法第24条：最初2時間1.34倍、3時間目以降1.67倍。承認後に当月給与へ自動反映。' },
+      '依勞基法第 24 條：前 2 小時 1.34 倍、第 3 小時起 1.67 倍，核准後將自動同步寫入當月薪資結算。': { en: 'LSA Art.24: 1.34x for first 2h, 1.67x from 3rd hour; auto-synced to monthly payroll once approved.', ja: '労基法第24条：最初2時間1.34倍、3時間目以降1.67倍。承認後に当月給与へ自動反映。' },
+      '提前安排家族返鄉聚餐，申請特休年假一日': { en: 'Planned family gathering; requesting 1 day of annual leave', ja: '家族の集まりのため年次有給休暇1日を申請' },
+      // Taiwan Holidays
+      '元旦（開國紀念日）': { en: 'New Year\'s Day', ja: '元日（開国記念日）' },
+      '小年夜（除夕前一日）': { en: 'Lunar New Year\'s Eve Eve', ja: '旧暦小晦日' },
+      '農曆除夕': { en: 'Lunar New Year\'s Eve', ja: '旧暦大晦日' },
+      '農曆春節初一': { en: 'Lunar New Year Day 1', ja: '春節（旧正月1日目）' },
+      '農曆春節初二': { en: 'Lunar New Year Day 2', ja: '春節（旧正月2日目）' },
+      '農曆春節初三': { en: 'Lunar New Year Day 3', ja: '春節（旧正月3日目）' },
+      '春節補假': { en: 'Lunar New Year Comp Holiday', ja: '春節振替休日' },
+      '和平紀念日': { en: '228 Peace Memorial Day', ja: '平和記念日' },
+      '和平紀念日補假': { en: 'Peace Memorial Comp Holiday', ja: '平和記念日振替休日' },
+      '兒童節': { en: 'Children\'s Day', ja: '子どもの日' },
+      '兒童節補假': { en: 'Children\'s Day Comp Holiday', ja: '子どもの日振替休日' },
+      '清明節': { en: 'Tomb-Sweeping Day', ja: '清明節' },
+      '勞動節': { en: 'Labor Day', ja: 'メーデー（労働節）' },
+      '勞動節補假': { en: 'Labor Day Comp Holiday', ja: '労働節振替休日' },
+      '端午節': { en: 'Dragon Boat Festival', ja: '端午節' },
+      '中秋節': { en: 'Mid-Autumn Festival', ja: '中秋節' },
+      '教師節': { en: 'Teachers\' Day', ja: '教師節' },
+      '國慶日': { en: 'National Day', ja: '国慶日' },
+      '國慶日補假': { en: 'National Day Comp Holiday', ja: '国慶日振替休日' },
+      '台灣光復節': { en: 'Taiwan Retrocession Day', ja: '台湾光復節' },
+      '行憲紀念日': { en: 'Constitution Day', ja: '憲法記念日' },
+      '行憲紀念日補假': { en: 'Constitution Day Comp Holiday', ja: '憲法記念日振替休日' },
+      '2028 元旦補假': { en: '2028 New Year Comp Holiday', ja: '2028年元日振替休日' },
+      '國定假日': { en: 'National Holiday', ja: '祝日' },
+      '補假': { en: 'Comp Holiday', ja: '振替休日' },
+      '選舉日': { en: 'Election Day', ja: '選挙日' },
+      '勞基法第 37、39 條（出勤雙倍工資）': { en: 'LSA Art.37 & 39 (Double pay if worked)', ja: '労基法第37・39条（出勤時2倍給与）' },
+      '紀念日及節日實施條例（出勤雙倍工資）': { en: 'Memorial Days Act (Double pay if worked)', ja: '記念日・祝日実施条例（出勤時2倍給与）' },
+      '行政院 116 年行事曆補假（初一補假）': { en: 'Gov Calendar Comp Holiday (Day 1)', ja: '政府カレンダー振替休日（初一振替）' },
+      '行政院 116 年行事曆補假（初二補假）': { en: 'Gov Calendar Comp Holiday (Day 2)', ja: '政府カレンダー振替休日（初二振替）' },
+      '行政院 116 年行事曆補假': { en: 'Gov Calendar Comp Holiday', ja: '政府カレンダー振替休日' },
+      '台灣': { en: 'Taiwan', ja: '台湾' },
+      '目前使用中': { en: 'Active Now', ja: '現在使用中' },
+      '/ 7日': { en: '/ 7d', ja: '/ 7日' },
+      '8週 / 7日': { en: '8 wks / 7d', ja: '8週 / 7日' },
+      // Brand-new NewebPay Billing Payment Tab & Checkout Modal (commits 067b43f..5633a7f)
+      '目前訂閱與藍新安全付款': { en: 'Current Plan & NewebPay Secure Billing', ja: '現在の契約とNewebPay安全決済' },
+      '採用藍新金流 NewebPay 信用卡定期定額自動扣款': { en: 'Automated recurring credit card billing via NewebPay', ja: 'NewebPay（藍新金流）クレジットカード定期自動課金を採用' },
+      'NewebPay 正式收款': { en: 'NewebPay Live Billing', ja: 'NewebPay 正式決済' },
+      '目前選擇方案': { en: 'Selected Plan', ja: '選択中のプラン' },
+      '計費週期': { en: 'Billing Cycle', ja: '請求サイクル' },
+      '月繳': { en: 'Monthly', ja: '月払い' },
+      '年繳 8 折': { en: 'Annual (20% Off)', ja: '年払い 20%OFF' },
+      '帳號狀態 / 到期日': { en: 'Account Status / Expiry', ja: 'アカウント状態 / 有効期限' },
+      '體驗預覽模式': { en: 'Demo Preview Mode', ja: 'デモプレビューモード' },
+      '單店每期定期定額': { en: 'Recurring Amount per Store', ja: '1店舗あたり定期課金額' },
+      '前往藍新金流定期定額付款 →': { en: 'Pay via NewebPay Recurring →', ja: 'NewebPay定期課金へ進む →' },
+      '前往付款 / 預覽切換': { en: 'Pay / Preview Switch', ja: '決済 / プレビュー切替' },
+      '切換其他方案': { en: 'Switch Plan', ja: '他のプランへ変更' },
+      '🔒 銀行級金流加密保護': { en: '🔒 Bank-Grade Payment Encryption', ja: '🔒 銀行レベルの決済暗号化保護' },
+      '刷卡授權全程由': { en: 'All card authorizations are hosted by', ja: 'カード決済認証はすべて' },
+      '透過 SSL 加密與發卡行 3D 驗證託管，班匠系統絕不收集或留存您的完整信用卡卡號與安全碼。': { en: 'with SSL encryption & 3D Secure. ShiftCraft never collects or stores your full card number or CVV.', ja: 'のSSL暗号化および3Dセキュアで保護され、班匠はカード番号やセキュリティコードを一切保存しません。' },
+      '付款對帳聯絡資訊': { en: 'Billing Reconciliation Contact', ja: '決済照合用連絡先' },
+      '填寫與藍新付款時一致的聯絡方式，方便我們第一時間核對並開通權限': { en: 'Match the contact info used on NewebPay so we can verify and activate your plan promptly', ja: 'NewebPay決済時と同じ連絡先を入力すると、迅速に照合・開通できます' },
+      '付款人 / 聯絡人姓名': { en: 'Payer / Contact Name', ja: '支払者 / 担当者氏名' },
+      '例：王小明': { en: 'e.g. Alex Chen', ja: '例：山田太郎' },
+      '聯絡電話': { en: 'Phone Number', ja: '連絡先電話番号' },
+      '對帳與收款通知 Email': { en: 'Reconciliation & Receipt Email', ja: '照合・領収書通知Email' },
+      '儲存聯絡資訊': { en: 'Save Contact Info', ja: '連絡先を保存' },
+      '已儲存付款對帳聯絡資訊。': { en: 'Saved billing reconciliation contact info.', ja: '決済照合用連絡先を保存しました。' },
+      '常見訂閱與帳務說明': { en: 'Subscription & Billing FAQ', ja: '契約・請求に関するご案内' },
+      '開通與續約': { en: 'Activation & Renewal', ja: '開通・更新' },
+      '：於藍新完成定期定額授權後，系統將於 1 個工作天內完成對帳並自動延長您的門市使用效期。': { en: ': After completing NewebPay recurring authorization, we verify and extend your store validity within 1 business day.', ja: '：NewebPayで定期課金認証を完了後、1営業日以内に照合し店舗利用期限を自動延長します。' },
+      '更換卡片／取消自動續訂': { en: 'Change Card / Cancel Auto-Renew', ja: 'カード変更・自動更新解約' },
+      '：如需更改扣款信用卡、調整方案或終止定期定額扣款，請來信': { en: ': To change cards, adjust plans, or cancel recurring billing, email', ja: '：決済カード変更・プラン調整・定期課金停止をご希望の場合は' },
+      '（註明您的註冊 Email），客服將於 1 個工作天內為您處理。': { en: '(include your registered email); support will assist within 1 business day.', ja: 'までご連絡ください（登録Email明記）。1営業日以内に対応いたします。' },
+      '前往藍新金流 NewebPay 定期定額安全付款': { en: 'NewebPay Secure Recurring Checkout', ja: 'NewebPay定期課金 安全決済へ進む' },
+      '年繳自動續訂（8 折優惠）': { en: 'Annual Auto-Renew (20% Off)', ja: '年払い自動更新（20%OFF）' },
+      '按月定期定額（自動續訂）': { en: 'Monthly Recurring (Auto-Renew)', ja: '月払い定期自動更新' },
+      '安全收款金流': { en: 'Payment Gateway', ja: '安全決済ゲートウェイ' },
+      '付款方式': { en: 'Payment Method', ja: 'お支払い方法' },
+      '信用卡定期定額（自動扣款）': { en: 'Recurring Credit Card Auto-Pay', ja: 'クレジットカード定期自動課金' },
+      '單店每期金額': { en: 'Per-Store Amount', ja: '1店舗あたり金額' },
+      '💡 付款時請填寫與本系統一致的聯絡姓名／電話或信箱（': { en: '💡 Use the same contact name/phone or email (', ja: '💡 決済時は本システムと同じ氏名・電話またはEmail（' },
+      '您的登入信箱': { en: 'your login email', ja: 'ご登録Email' },
+      '），付款完成後系統將於 1 個工作天內正式開通／延長訂閱效期；如需急件開通可將收據寄至': { en: ') when paying. Activation completes within 1 business day; for urgent activation email your receipt to', ja: '）をご入力ください。1営業日以内に開通・延長されます。お急ぎの場合は領収書を下記までお送りください：' },
+      '前往藍新金流付款 →': { en: 'Proceed to NewebPay →', ja: 'NewebPay決済へ進む →' },
+      '體驗模式預覽切換': { en: 'Preview Switch (Demo)', ja: 'デモプレビュー切替' },
+      '已為您開啟藍新金流定期定額安全付款頁，完成後 1 個工作天內即正式開通！': { en: 'Opened NewebPay recurring payment page. Activation completes within 1 business day!', ja: 'NewebPay定期課金ページを開きました。完了後1営業日以内に開通します！' },
+      '已為您開啟藍新金流定期定額安全付款頁，付款完成後 1 個工作天內即正式開通！': { en: 'Opened NewebPay recurring payment page. Activation completes within 1 business day!', ja: 'NewebPay定期課金ページを開きました。決済完了後1営業日以内に開通します！' },
+      // Brand-new LINE Employee 14-day Missed-Punch Alert & History Range Filter (commit 97d3acf)
+      '未打卡': { en: 'No Punch', ja: '未打刻' },
+      '漏打上班卡': { en: 'Missing Clock-In', ja: '出勤打刻漏れ' },
+      '漏打下班卡': { en: 'Missing Clock-Out', ja: '退勤打刻漏れ' },
+      '有排班但未打卡': { en: 'Scheduled · No Punch', ja: 'シフトあり・未打刻' },
+      '近 14 天自動偵測': { en: 'Auto-detected (14d)', ja: '直近14日自動検出' },
+      '請盡快送出補卡申請，以免影響本月實計工時與薪資結算：': { en: 'Submit punch fix requests promptly to avoid impacting monthly hours & payroll:', ja: '今月の実労働時間や給与計算への影響を防ぐため、お早めに打刻修正を申請してください：' },
+      '立即補卡': { en: 'Fix Now', ja: '今すぐ修正' },
+      '歷史打卡紀錄': { en: 'Punch History', ja: '打刻履歴' },
+      '近 30 天': { en: 'Last 30 Days', ja: '直近30日' },
+      '本月': { en: 'This Month', ja: '今月' },
+      '上月': { en: 'Last Month', ja: '先月' },
+      '近 3 個月': { en: 'Last 3 Months', ja: '直近3ヶ月' },
+      '此區間內尚無打卡紀錄': { en: 'No punch records in this date range', ja: 'この期間の打刻記録はありません' },
+      '(單店 15 名在職員工內)': { en: '(Up to 15 staff/store)', ja: '(1店舗15名まで)' },
+      '(單店 30 名在職員工內)': { en: '(Up to 30 staff/store)', ja: '(1店舗30名まで)' },
+      '(單店不限員工人數)': { en: '(Unlimited staff/store)', ja: '(1店舗人数無制限)' },
     };
 
     const I18N_PATTERNS = [
@@ -12311,6 +12719,86 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^已更新閒置自動登出時間為 (.+)$/, { en: 'Updated idle auto-logout timeout to $1', ja: '自動ログアウト時間を $1 に更新しました' }],
       [/^台灣身分證檢查碼通過（(.+?)）$/, { en: 'Taiwan ID checksum valid ($1)', ja: '台湾身分証チェックサムOK（$1）' }],
       [/^新式統一證號 \(ARC\) 檢查碼通過（(.+?)）$/, { en: 'New ARC UI No. checksum valid ($1)', ja: '新式ARC統一証番号チェックサムOK（$1）' }],
+      // Expiring soon, Month grid, Payroll editor, HR vault, Auth & GPS dynamic patterns
+      [/^您的「(.+?)」將於$/, { en: 'Your "$1" expires in', ja: 'ご契約の「$1」はあと' }],
+      [/^(\d{4}) 年 (\d{1,2}) 月 整月班表$/, { en: '$1-$2 Monthly Schedule', ja: '$1年$2月 月間シフト表' }],
+      [/^(.+?) (\d{2}\/\d{2}) 點擊排班$/, { en: '$1 $2 Click to schedule', ja: '$1 $2 クリックしてシフト設定' }],
+      [/^(.+?) (\d{2}\/\d{2}) 例假日 \(勞基法必休\)$/, { en: '$1 $2 Mandatory Rest Day (LSA)', ja: '$1 $2 法定休日 (労基法必須)' }],
+      [/^(.+?) (\d{2}\/\d{2}) 休息日 \/ PT劃休$/, { en: '$1 $2 Rest Day / PT Off', ja: '$1 $2 休息日 / PT希望休' }],
+      [/^(.+?) (\d{2}\/\d{2}) 國定假日放假 \(勞基法§37\)$/, { en: '$1 $2 National Holiday Off (LSA §37)', ja: '$1 $2 法定祝日休み (労基法§37)' }],
+      [/^(.+?) (\d{2}\/\d{2}) 國定假日補休 \(撞例\/休補假\)$/, { en: '$1 $2 Holiday Comp Day', ja: '$1 $2 祝日振替休日' }],
+      [/^(.+?) (\d{2}\/\d{2}) 店休$/, { en: '$1 $2 Store Closed', ja: '$1 $2 店舗休業' }],
+      [/^✏️ 人事手動編輯本月算薪（(.+?) · (\d{4}) 年 (\d{1,2}) 月）$/, { en: '✏️ Manual Payroll Edit ($1 · $2-$3)', ja: '✏️ 当月給与の手動編集（$1・$2年$3月）' }],
+      [/^🔒 (.+?)（(.+?)）證件與存摺檔案$/, { en: '🔒 $1 ($2) ID & Passbook Documents', ja: '🔒 $1（$2）身分証・通帳ファイル' }],
+      [/^🔒 (.+?)（含防盜用浮水印）$/, { en: '🔒 $1 (Watermarked)', ja: '🔒 $1（透かし保護済）' }],
+      [/^確定要解除「(.+?)」的 LINE 綁定嗎？解除後該員工下次從 LINE 開啟即可重新選擇身分。$/, { en: 'Unbind LINE for "$1"? They will need to re-select their name next time in LINE.', ja: '「$1」のLINE連携を解除しますか？次回LINE起動時に氏名を選び直せます。' }],
+      [/^確定將您的 LINE 帳號綁定為「(.+?)」嗎？$/, { en: 'Bind your LINE account to "$1"?', ja: 'あなたのLINEアカウントを「$1」に連携しますか？' }],
+      [/^(.+?) - 員工 LINE 綁定 QR Code$/, { en: '$1 - Staff LINE Binding QR Code', ja: '$1 - スタッフLINE連携QRコード' }],
+      [/^· 統一編號：(.+)$/, { en: '· Tax ID: $1', ja: '・統一番号：$1' }],
+      [/^\(現場 NT\$([\d,]+) ＋ 後勤攤提 NT\$([\d,]+)\)$/, { en: '(Floor NT$$$1 + Overhead NT$$$2)', ja: '(現場 NT$$$1 ＋ 間接按分 NT$$$2)' }],
+      [/^\(人力 NT\$([\d,]+)\)$/, { en: '(Labor NT$$$1)', ja: '(人件費 NT$$$1)' }],
+      [/^為保護門市薪資與員工個資安全，系統閒置超過 (\d+) 分鐘已自動登出，請重新登入。$/, { en: 'Auto-logged out after $1 mins of inactivity to protect payroll & staff data. Please sign in again.', ja: '個人情報・給与保護のため$1分間操作がなかったため自動ログアウトしました。再ログインしてください。' }],
+      [/^已更新帳號狀態：目前方案已於 (.+?) 到期，請續約開通。$/, { en: 'Account status updated: Plan expired on $1. Please renew to continue.', ja: 'アカウント状態更新：プランは $1 に期限切れです。更新してください。' }],
+      [/^已更新帳號狀態：(.+?)（(正式訂閱中|免費試用中)，到期日 (.+?)，剩餘 (\d+) 天）$/, { en: 'Account status updated: $1 ($2, expires $3, $4d left)', ja: 'アカウント状態更新：$1（$2・期限 $3・残$4日）' }],
+      [/^📧 密碼重設信已寄至 (.+?)，請至信箱點擊連結即可設定新密碼（若未收到請檢查垃圾信件匣）。$/, { en: '📧 Password reset email sent to $1. Click the link in your inbox (check spam if missing).', ja: '📧 パスワード再設定メールを $1 へ送信しました。受信箱のリンクをクリックしてください（迷惑メールもご確認ください）。' }],
+      [/^📧 帳號驗證信已寄至 (.+?)！請至信箱點擊驗證連結後，再回到這裡登入即可開通 14 天試用。$/, { en: '📧 Verification email sent to $1! Click the link in your inbox, then sign in to activate your 14-day trial.', ja: '📧 認証メールを $1 へ送信しました！メール内のリンクをクリック後、ログインすると14日間無料トライアルが開始されます。' }],
+      [/^📧 已為您的既有帳號啟動安全升級！驗證信已寄至 (.+?)，請點擊信中確認連結後再回來登入，原本門市資料皆完整保留。$/, { en: '📧 Security upgrade started! Verification email sent to $1. Confirm the link to sign in—all store data is preserved.', ja: '📧 セキュリティ強化を開始しました。$1 宛の認証リンクを確認後ログインしてください（既存データは完全保持）。' }],
+      [/^此帳號連續密碼錯誤過多，已暫時鎖定，請於 (\d+) 分鐘後再試。$/, { en: 'Too many failed password attempts. Locked temporarily; retry in $1 min(s).', ja: 'パスワード誤入力が続いたため一時ロックされました。$1分後に再試行してください。' }],
+      [/^密碼連續錯誤過多，已暫時鎖定 (\d+) 分鐘。$/, { en: 'Too many failed password attempts. Locked for $1 min(s).', ja: 'パスワード誤入力が多いため$1分間ロックされました。' }],
+      [/^帳號或密碼不正確，請重新輸入（剩餘 (\d+) 次機會）。$/, { en: 'Incorrect email or password ($1 attempt(s) remaining).', ja: 'メールアドレスまたはパスワードが正しくありません（残り$1回）。' }],
+      [/^歡迎回來「(.+?)」！您的方案已於 (.+?) 到期，資料皆已安全保留，請選擇方案續用。$/, { en: 'Welcome back "$1"! Your plan expired on $2 (data preserved). Choose a plan to renew.', ja: 'おかえりなさい「$1」！プランは $2 に期限切れです（データ保持済）。プランを選んで更新してください。' }],
+      [/^歡迎回來「(.+?)」！目前為 (.+?)（剩餘 (\d+) 天）。$/, { en: 'Welcome back "$1"! Active: $2 ($3d remaining).', ja: 'おかえりなさい「$1」！現在 $2（残$3日）です。' }],
+      [/^寄送重設信失敗：(.+)$/, { en: 'Failed to send reset email: $1', ja: '再設定メールの送信に失敗：$1' }],
+      [/^重設密碼失敗（連結可能已逾期，請重新申請）：(.+)$/, { en: 'Password reset failed (link may have expired): $1', ja: 'パスワード再設定に失敗（リンク期限切れの可能性）：$1' }],
+      [/^密碼強度不足：(.+)$/, { en: 'Password too weak: $1', ja: 'パスワード強度不足：$1' }],
+      [/^新密碼強度不足：(.+)$/, { en: 'New password too weak: $1', ja: '新パスワード強度不足：$1' }],
+      [/^密碼更新失敗，請稍後再試：(.+)$/, { en: 'Password update failed: $1', ja: 'パスワード更新に失敗：$1' }],
+      [/^連線發生錯誤：(.+)$/, { en: 'Connection error: $1', ja: '接続エラー：$1' }],
+      [/^Gemini API 回報錯誤：(.+)$/, { en: 'Gemini API error: $1', ja: 'Gemini APIエラー：$1' }],
+      [/^已將「(.+?)」設為已離職（離職日 (.+?)），並自動解除 LINE 綁定與管理權限。$/, { en: 'Marked "$1" as resigned (effective $2); unbound LINE & revoked admin access.', ja: '「$1」を退職済（退職日 $2）に設定し、LINE連携と管理権限を自動解除しました。' }],
+      [/^已設定 (.+?) \((.+?)\) 依原排班下班時間計薪。$/, { en: 'Set $1 ($2) to be paid by scheduled shift end time.', ja: '$1 ($2) をシフト終了時刻基準で計算するよう設定しました。' }],
+      [/^加班 ([\d.]+) 小時｜(.+)$/, { en: 'Overtime $1h | $2', ja: '残業 $1時間｜$2' }],
+      [/^出勤下班打卡超時 (\d+) 分鐘（店長自出勤紀錄轉立加班核准）$/, { en: 'Clock-out exceeded shift by $1 mins (converted to OT approval by manager)', ja: '退勤打刻が$1分超過（店長が勤怠記録から残業承認へ変換）' }],
+      [/^依勞基法第 32-1 條：核准後(將)?自動加入「加班補休」餘額 \+([\d.]+)h。$/, { en: 'LSA Art.32-1: Auto-adds +$2h to Comp-Off balance upon approval.', ja: '労基法第32-1条：承認後に代休残数へ +$2h 自動加算されます。' }],
+      [/^雙倍薪 \+(\d+)日 \((.+?)\)$/, { en: 'Double Pay +$1d ($2)', ja: '休日2倍給与 +$1日 ($2)' }],
+      [/^雙倍時薪 ([\d.]+)h \((.+?)\)$/, { en: 'Double Pay $1h ($2)', ja: '休日2倍時給 $1h ($2)' }],
+      [/^(.+?)・須補假$/, { en: '$1 · Comp Day Req.', ja: '$1・振休必須' }],
+      [/^💰 已依排班表帶入 (\d+) 位員工的國定假日雙倍薪，並將未排補假併入折發工資！$/, { en: '💰 Imported holiday double pay for $1 staff from schedule (unassigned comp days cashed out)!', ja: '💰 シフト表から$1名の祝日2倍給与を反映し、未振替分を買取り加算しました！' }],
+      [/^🔄 已依排班表自動帶入 (\d+) 位員工的國定假日雙倍薪（未補假者可於排班表安排「國定假日補休」或按折發工資）。$/, { en: '🔄 Imported holiday double pay for $1 staff from schedule (assign comp day or cash out).', ja: '🔄 シフト表から$1名の祝日2倍給与を自動反映しました（未振替は振休配置または買取可）。' }],
+      [/^當月請事假 ([\d.]+)h，依工作規則取消全勤$/, { en: '$1h personal leave this month; attendance bonus forfeited', ja: '当月の私用休暇$1hのため皆勤手当なし' }],
+      [/^遲到累計 (\d+)m（逾寬限 (\d+)m），取消全勤$/, { en: 'Total late $1m (exceeds $2m grace); attendance bonus forfeited', ja: '遅刻累計$1分（猶予$2分超過）のため皆勤手当なし' }],
+      [/^(.+?) 尚有 (\d+) 筆漏卡未補$/, { en: '$1 has $2 unfixed missed punch(es)', ja: '$1 に未修正の打刻漏れ$2件あり' }],
+      [/^已完成 (\d+) 筆補卡簽核，全額發給$/, { en: '$1 punch fix(es) approved; full bonus granted', ja: '打刻修正$1件承認済・全額支給' }],
+      [/^人事備註：(.+)$/, { en: 'HR Note: $1', ja: '人事備考：$1' }],
+      [/^滿 (\d+) 年$/, { en: '$1 yr(s)', ja: '満$1年' }],
+      [/^AI 預檢通過：(.+?)；核准後將自動扣除假別餘額並同步更新班表。$/, { en: 'AI Pre-check Passed: $1; leave balance & schedule will auto-update upon approval.', ja: 'AI事前チェックOK：$1。承認後に残数控除とシフト同期を自動実行します。' }],
+      [/^勞基法預檢通過：(.+?) 具備站點技能，互調後輪班間隔符合 ≥ 11 小時。$/, { en: 'LSA Pre-check Passed: $1 has station skills & ≥11h shift rest interval.', ja: '労基法チェックOK：$1 はポジション対応可、交代後の勤務間インターバル≥11時間。' }],
+      [/^已由 (.+?) 透過 LINE 核准並同步$/, { en: 'Approved & synced via LINE by $1', ja: '$1 がLINEで承認・同期済' }],
+      [/^已由 (.+?) 透過 LINE 駁回$/, { en: 'Rejected via LINE by $1', ja: '$1 がLINEで却下' }],
+      [/^已由 (.+?) 透過 LINE 核准補登$/, { en: 'Punch fix approved via LINE by $1', ja: '$1 がLINEで打刻修正を承認' }],
+      [/^已由 (.+?) 透過 LINE 駁回補登$/, { en: 'Punch fix rejected via LINE by $1', ja: '$1 がLINEで打刻修正を却下' }],
+      [/^(.+?) 已透過 LINE 代理核准 (\d+) 筆簽核單，班表、假別與薪資已同步更新。$/, { en: '$1 proxy-approved $2 request(s) via LINE; shifts, leave & payroll synced.', ja: '$1 がLINEで$2件を代理承認しました。シフト・休暇・給与に同期済。' }],
+      [/^(.+?) 已透過 LINE 一鍵核准 (\d+) 筆簽核單，班表、假別與薪資已同步更新。$/, { en: '$1 approved $2 request(s) via LINE; shifts, leave & payroll synced.', ja: '$1 がLINEで$2件を一括承認しました。シフト・休暇・給与に同期済。' }],
+      [/^✅ 定位成功：距離門市 (.+?)，在圍籬範圍內可正常打卡。$/, { en: '✅ Location verified: $1 from store (within geofence).', ja: '✅ 測位OK：店舗から$1（範囲内・打刻可能）。' }],
+      [/^✅ 圍籬測試通過（(.+?)），此位置可以打卡。$/, { en: '✅ Geofence test passed ($1). Clock-in allowed here.', ja: '✅ ジオフェンステスト通過（$1）。この場所で打刻可能です。' }],
+      [/^❌ 圍籬測試未通過：(.+)$/, { en: '❌ Geofence test failed: $1', ja: '❌ ジオフェンステスト失敗：$1' }],
+      [/^✅ 圍籬內 (\d+)m$/, { en: '✅ Within $1m', ja: '✅ 範囲内 $1m' }],
+      [/^✅ 圍籬內 \((\d+)m\)$/, { en: '✅ Within Geofence ($1m)', ja: '✅ 範囲内 ($1m)' }],
+      [/^❌ 超出圍籬 \((.+?)\)$/, { en: '❌ Outside Geofence ($1)', ja: '❌ 範囲外 ($1)' }],
+      [/^您目前距離門市 (.+?)，超出允許圍籬 (\d+)m，無法打卡！(.*)$/, { en: 'You are $1 from the store (exceeds $2m geofence). Cannot clock in!$3', ja: '現在店舗から$1離れており、許可範囲$2mを超過しているため打刻できません！$3' }],
+      [/^門市 Wi-Fi IP 驗證 \(GPS (\d+)m\)$/, { en: 'Store Wi-Fi IP Verified (GPS $1m)', ja: '店舗Wi-Fi IP認証 (GPS $1m)' }],
+      [/^(\d{4}-\d{2}-\d{2}) 起 1 年$/, { en: '1 year from $1', ja: '$1 より1年間' }],
+      [/^(\d{4}-\d{2}-\d{2}) 起 1 個月$/, { en: '1 month from $1', ja: '$1 より1ヶ月間' }],
+      [/^(\d+)人$/, { en: '$1', ja: '$1名' }],
+      [/^付款紀錄 \((\d+)\)$/, { en: 'Payment History ($1)', ja: '決済履歴 ($1)' }],
+      [/^NT\$([\d,]+) \/ (年|月)$/, { en: 'NT$$$1 / $2', ja: 'NT$$$1 / $2' }],
+      [/^(\d{4}-\d{2}-\d{2})（已到期）$/, { en: '$1 (Expired)', ja: '$1（期限切れ）' }],
+      [/^(\d{4}-\d{2}-\d{2})（剩餘 (\d+) 天）$/, { en: '$1 ($2d left)', ja: '$1（残$2日）' }],
+      [/^⚠️ 您有 (\d+) 筆漏打卡待補登$/, { en: '⚠️ You have $1 missed punch(es) to fix', ja: '⚠️ 未修正の打刻漏れが $1件あります' }],
+      [/^\((\d+) 筆\)$/, { en: '($1 records)', ja: '($1件)' }],
+      [/^已為您開啟「(.+?)（(年繳 8 折|月繳)）」藍新金流定期定額付款頁！付款完成後 1 個工作天內即正式開通。$/, { en: 'Opened NewebPay recurring payment page for "$1 ($2)"! Activation completes within 1 business day.', ja: '「$1（$2）」のNewebPay定期課金ページを開きました！決済完了後1営業日以内に開通します。' }],
+      [/^（體驗預覽）已切換至「(.+?)」（(\d+) 店 · NT\$([\d,]+)）。$/, { en: '(Demo Preview) Switched to "$1" ($2 store(s) · NT$$$3).', ja: '（デモプレビュー）「$1」（$2店舗・NT$$$3）へ切り替えました。' }],
+      [/^(\d{2}-\d{2}) (.+)$/, { en: '$1 $2', ja: '$1 $2' }],
     ];
 
     const I18N_TERMS = [
@@ -12351,15 +12839,49 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       ['基本方案', 'Basic Plan', '基本プラン'],
       ['進階方案', 'Advanced Plan', 'アドバンスプラン'],
       ['頂級方案', 'Enterprise Plan', 'プレミアムプラン'],
+      ['正式訂閱中', 'Active', '正式契約中'],
+      ['免費試用中', 'Free Trial', '無料トライアル中'],
       ['工作站與最低人力', 'Workstations & Min Staffing', 'ポジション・最低人員'],
       ['排班時間軸', 'Shift Timeline', 'シフトタイムライン'],
       ['班別模板設定', 'Shift Templates', 'シフトテンプレート設定'],
       ['請假調班簽核', 'Leave & Swap Approvals', '休暇・交代承認'],
       ['Gemini AI 證件辨識已成功連線', 'Gemini AI Document OCR connected', 'Gemini AI書類読取に接続しました'],
+      ['元旦（開國紀念日）', 'New Year\'s Day', '元日（開国記念日）'],
+      ['小年夜（除夕前一日）', 'Lunar NY Eve Eve', '旧暦小晦日'],
+      ['農曆除夕', 'Lunar NY Eve', '旧暦大晦日'],
+      ['農曆春節初一', 'Lunar NY Day 1', '春節1日目'],
+      ['農曆春節初二', 'Lunar NY Day 2', '春節2日目'],
+      ['農曆春節初三', 'Lunar NY Day 3', '春節3日目'],
+      ['春節補假', 'Lunar NY Comp', '春節振休'],
+      ['和平紀念日補假', '228 Comp Day', '平和記念日振休'],
+      ['和平紀念日', '228 Peace Day', '平和記念日'],
+      ['兒童節補假', 'Children\'s Comp', '子どもの日振休'],
+      ['兒童節', 'Children\'s Day', '子どもの日'],
+      ['清明節', 'Tomb-Sweeping Day', '清明節'],
+      ['勞動節補假', 'Labor Day Comp', 'メーデー振休'],
+      ['勞動節', 'Labor Day', 'メーデー'],
+      ['端午節', 'Dragon Boat Day', '端午節'],
+      ['中秋節', 'Mid-Autumn Day', '中秋節'],
+      ['教師節', 'Teachers\' Day', '教師節'],
+      ['國慶日補假', 'National Day Comp', '国慶日振休'],
+      ['國慶日', 'National Day', '国慶日'],
+      ['台灣光復節', 'Retrocession Day', '台湾光復節'],
+      ['行憲紀念日補假', 'Constitution Comp', '憲法記念日振休'],
+      ['行憲紀念日', 'Constitution Day', '憲法記念日'],
+      ['九合一地方公職人員選舉投票日', 'Local Elections Polling Day', '地方統一選挙投票日'],
       ['特別休假（年假）', 'Annual Leave', '年次有給休暇'],
       ['普通傷病假', 'Sick Leave', '普通傷病休暇'],
       ['家庭照顧假', 'Family Care', '家族看護休暇'],
       ['生理假（女性）', 'Menstrual Leave', '生理休暇'],
+      ['外僑居留證 ARC 正面', 'ARC Front', '居留証 ARC 表面'],
+      ['外僑居留證 ARC 反面', 'ARC Back', '居留証 ARC 裏面'],
+      ['國民身分證正面', 'National ID Front', '国民身分証 表面'],
+      ['國民身分證反面', 'National ID Back', '国民身分証 裏面'],
+      ['工作許可函 / 依親證明', 'Work Permit / Spouse Proof', '就労許可証 / 配偶者証明'],
+      ['台灣薪轉存摺封面', 'Taiwan Bank Passbook', '台湾銀行通帳'],
+      ['證件放大預覽', 'Document Preview', '書類プレビュー'],
+      ['轉加班補休 (1:1)', 'Comp-Off (1:1)', '代休振替 (1:1)'],
+      ['領加班費 (1.34/1.67倍)', 'OT Pay (1.34/1.67x)', '残業代支給 (1.34/1.67倍)'],
       ['品牌創辦人 / 老闆', 'Founder / Owner', 'ブランド創業者 / オーナー'],
       ['老闆 / 品牌負責人', 'Owner / Brand Director', 'オーナー / ブランド責任者'],
       ['總部人資專員 (HR)', 'HQ HR Specialist', '本部人事担当 (HR)'],
@@ -12392,16 +12914,26 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       ['不限人數', 'Unlimited', '無制限'],
       ['正式環境', 'Live Mode', '本番環境'],
       ['沙盒測試', 'Sandbox', 'サンドボックス'],
+      ['年繳 8 折', 'Annual 20% Off', '年払い20%OFF'],
+      ['月繳', 'Monthly', '月払い'],
+      [' / 年', ' / yr', ' / 年'],
+      [' / 月', ' / mo', ' / 月'],
       ['轉補休', 'Comp-Off', '代休振替'],
       ['領加班費', 'OT Pay', '残業代支給'],
       ['已核准', 'Approved', '承認済'],
       ['未核准', 'Rejected', '却下'],
       ['上班打卡', 'Clock In', '出勤打刻'],
       ['下班簽退', 'Clock Out', '退勤打刻'],
+      ['實打', 'Actual', '実打刻'],
+      ['排班預估', 'Est.', '予測'],
+      [' 公里', ' km', ' km'],
+      [' 公尺', ' m', ' m'],
+      [' 分鐘。', ' min.', '分。'],
       ['月薪 · ', 'Monthly · ', '月給・'],
       ['時薪 · ', 'Hourly · ', '時給・'],
       [' · 事由：', ' · Reason: ', '・理由：'],
       ['｜代理：', ' | Deputy: ', '｜代理：'],
+      ['提前安排家族返鄉聚餐，申請特休年假一日', 'Planned family gathering; requesting 1 day of annual leave', '家族の集まりのため年次有給休暇1日を申請'],
       ['門市調度', 'Store Dispatch', '店舗調整'],
       ['(週一)', '(Mon)', '(月)'],
       ['(週二)', '(Tue)', '(火)'],
@@ -12428,7 +12960,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       if (!raw || lang === 'zh-TW' || !/[\u4e00-\u9fff]/.test(raw)) return raw;
       const mLead = raw.match(/^\s*/)[0];
       const mTrail = raw.match(/\s*$/)[0];
-      const core = raw.trim();
+      // Collapse internal newlines & indentation from multiline HTML templates so exact/pattern rules always match in the real DOM
+      const core = raw.replace(/\s+/g, ' ').trim();
       if (!core) return raw;
 
       const exact = I18N_EXACT[core];
@@ -12455,12 +12988,19 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       return changed ? mLead + out + mTrail : raw;
     }
 
+    function tr(str) {
+      return translateText(str, App.lang);
+    }
+
     function translateAppDom(root, lang) {
-      document.documentElement.lang = lang;
-      document.title = translateText('班匠 ShiftCraft AI｜台灣餐飲營運與智慧排班平台', lang);
+      const doc = (root && root.ownerDocument) || document;
+      if (doc === document && (!root || root.id === 'app')) {
+        document.documentElement.lang = lang;
+        document.title = translateText('班匠 ShiftCraft AI｜台灣餐飲營運與智慧排班平台', lang);
+      }
       if (!root || lang === 'zh-TW') return;
 
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
         acceptNode(node) {
           const p = node.parentElement;
           if (!p) return NodeFilter.FILTER_REJECT;
@@ -12489,6 +13029,15 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           }
         }
       }
+    }
+
+    function translatePopupDoc(win) {
+      if (!win || !win.document || App.lang === 'zh-TW') return;
+      try {
+        win.document.documentElement.lang = App.lang;
+        if (win.document.title) win.document.title = translateText(win.document.title, App.lang);
+        if (win.document.body) translateAppDom(win.document.body, App.lang);
+      } catch (e) {}
     }
 
     function setAppLang(lang) {
