@@ -12560,6 +12560,15 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '補填帳號': { en: 'Add Bank', ja: '口座登録' },
       '目前尚無員工薪資資料可供匯出。': { en: 'No employee payroll data available to export.', ja: '出力できる従業員給与データがありません。' },
       '目前沒有已填銀行帳號的員工；請取消勾選「僅匯出已填銀行帳號」即可包含現金領薪員工下載 CSV。': { en: 'No staff with bank accounts found. Uncheck "Only export staff with bank accounts" to include cash-paid staff.', ja: '銀行口座登録済のスタッフがいません。「銀行口座登録済スタッフのみ出力」のチェックを外すと現金払いスタッフも含めて出力できます。' },
+      '已透過 LINE 駁回，時間與紀錄不符': { en: 'Rejected via LINE (time mismatch)', ja: 'LINEで却下（時刻不一致）' },
+      '時間與紀錄不符': { en: 'Time does not match records', ja: '時刻が記録と一致しません' },
+      '外送': { en: 'Delivery', ja: 'デリバリー' },
+      '內場': { en: 'Kitchen', ja: 'キッチン' },
+      '外場': { en: 'Floor', ja: 'ホール' },
+      '吧台': { en: 'Bar', ja: 'バー' },
+      '收銀': { en: 'Cashier', ja: 'レジ' },
+      '廚房': { en: 'Kitchen', ja: '厨房' },
+      '備料': { en: 'Prep', ja: '仕込み' },
     };
 
     const I18N_PATTERNS = [
@@ -12690,7 +12699,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^補上下班 (.+)$/, { en: 'Fix In/Out $1', ja: '出退勤修正 $1' }],
       [/^班表 (.+)$/, { en: 'Shift $1', ja: 'シフト $1' }],
       [/^今日 (\d{2}:\d{2}) 打卡$/, { en: 'Punched at $1 today', ja: '本日 $1 打刻' }],
+      [/^備註：(.+?)（(.+?)）$/, { en: 'Note: $1 ($2)', ja: '備考：$1（$2）' }],
       [/^備註：(.+)$/, { en: 'Note: $1', ja: '備考：$1' }],
+      [/^已綁定 (\d+) 組 \((.+?)\)$/, { en: '$1 bound ($2)', ja: '$1件登録済 ($2)' }],
+      [/^🔔 審核結果通知（(\d+) 筆）$/, { en: '🔔 Review Decisions ($1)', ja: '🔔 承認結果通知（$1件）' }],
       [/^簽核紀錄：(.+)$/, { en: 'Review Note: $1', ja: '承認記録：$1' }],
       [/^事由：(.+)$/, { en: 'Reason: $1', ja: '理由：$1' }],
       [/^見證人：(.+)$/, { en: 'Witness: $1', ja: '証人：$1' }],
