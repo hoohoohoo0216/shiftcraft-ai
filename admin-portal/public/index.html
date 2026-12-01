@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShiftCraft AI 客戶與訂閱管理系統</title>
+  <meta name="description" content="班匠 ShiftCraft AI 雲端客戶帳號、訂閱紀錄、自動歡迎信、客服信箱與 AI Agent API 管理後台" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <section id="login-screen" class="login-screen">
+    <div class="login-card">
+      <div class="brand-mark">
+        <span class="brand-icon">SC</span>
+        <span>ShiftCraft AI Ops</span>
+      </div>
+      <h1 class="login-title">雲端管理後台登入</h1>
+      <p class="login-subtitle">管理客戶帳號、訂閱紀錄、客服信件與 AI Agent API</p>
+      <form id="login-form">
+        <div class="form-field" style="margin-bottom:16px;">
+          <label class="form-label" for="login-password">管理員密碼</label>
+          <input id="login-password" type="password" class="input" placeholder="請輸入管理員密碼" required autocomplete="current-password" />
+        </div>
+        <button id="login-submit" type="submit" class="btn btn-primary" style="width:100%;">登入管理系統</button>
+        <div id="login-error" class="cell-sub" style="color:var(--danger-text);margin-top:10px;"></div>
+      </form>
+      <div class="login-hint">
+        模擬測試預設密碼：<span class="mono">shiftcraft2026</span><br />
+        正式部署請透過環境變數 <span class="mono">ADMIN_PASSWORD</span> 修改。
+      </div>
+    </div>
+  </section>
+
+  <!-- Main App Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <span class="brand-icon">SC</span>
+          <span>ShiftCraft Ops</span>
+        </div>
+        <div class="sidebar-sub">雲端客戶與訂閱管理</div>
+      </div>
+
+      <nav class="nav-list" aria-label="主導覽">
+        <button class="nav-item active" data-tab="overview" id="nav-overview">
+          <span class="nav-item-left">總覽</span>
+        </button>
+        <button class="nav-item" data-tab="accounts" id="nav-accounts">
+          <span class="nav-item-left">客戶帳號</span>
+        </button>
+        <button class="nav-item" data-tab="subscriptions" id="nav-subscriptions">
+          <span class="nav-item-left">訂閱紀錄</span>
+        </button>
+        <button class="nav-item" data-tab="inbox" id="nav-inbox">
+          <span class="nav-item-left">客服與問題檔案</span>
+          <span id="nav-inbox-badge" class="nav-badge hidden">0</span>
+        </button>
+        <button class="nav-item" data-tab="tracker" id="nav-tracker">
+          <span class="nav-item-left">問題追蹤 Agent</span>
+        </button>
+        <button class="nav-item" data-tab="automation" id="nav-automation">
+          <span class="nav-item-left">自動信件與 API</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div id="env-status-pill" class="env-pill">
+          <span id="env-dot" class="status-dot sim"></span>
+          <span id="env-text">載入狀態中…</span>
+        </div>
+        <button id="logout-btn" class="btn btn-ghost btn-sm" style="justify-content:flex-start;">登出系統</button>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <header class="topbar">
+        <h1 id="page-title" class="page-title">總覽</h1>
+        <div id="topbar-actions" class="topbar-actions"></div>
+      </header>
+
+      <div id="content-container" class="content-container"></div>
+    </main>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modal-root" class="hidden"></div>
+
+  <!-- Toast Root -->
+  <div id="toast-root"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -13234,5 +13234,191 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
     initRealLineLiff();
     initCloudSync(false);
   </script>
+
+  <!-- ShiftCraft AI 客戶端浮動 AI 客服機器人（自動歸檔至管理系統客戶專屬問題檔案） -->
+  <style>
+    #sc-ai-bot-fab {
+      position: fixed; right: 20px; bottom: 20px; z-index: 9990;
+      display: inline-flex; align-items: center; gap: 8px;
+      height: 46px; padding: 0 18px; border-radius: 999px; border: none;
+      background: #0f766e; color: #ffffff; font-weight: 600; font-size: 14px;
+      box-shadow: 0 8px 24px rgba(15, 118, 110, 0.32); cursor: pointer;
+      transition: transform 150ms ease, background 150ms ease;
+    }
+    #sc-ai-bot-fab:hover { background: #115e59; transform: translateY(-2px); }
+    #sc-ai-bot-drawer {
+      position: fixed; right: 20px; bottom: 76px; z-index: 9991;
+      width: 370px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 104px);
+      background: #ffffff; border: 1px solid #e2e8f0; border-radius: 16px;
+      box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+      display: none; flex-direction: column; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', sans-serif;
+    }
+    #sc-ai-bot-drawer.open { display: flex; }
+    .sc-bot-head {
+      background: #0f766e; color: #fff; padding: 14px 16px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .sc-bot-msgs {
+      flex: 1; overflow-y: auto; padding: 14px; background: #f8fafc;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .sc-bot-bubble {
+      max-width: 86%; padding: 10px 13px; border-radius: 12px; font-size: 13.5px;
+      line-height: 1.55; white-space: pre-wrap; word-break: break-word;
+    }
+    .sc-bot-bubble.ai { align-self: flex-start; background: #ffffff; border: 1px solid #e2e8f0; color: #0f172a; }
+    .sc-bot-bubble.user { align-self: flex-end; background: #0f766e; color: #ffffff; }
+    .sc-bot-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 14px 4px; background: #fff; border-top: 1px solid #f1f5f9; }
+    .sc-bot-chip {
+      font-size: 12px; padding: 4px 10px; border-radius: 999px; border: 1px solid #cbd5e1;
+      background: #f8fafc; color: #334155; cursor: pointer;
+    }
+    .sc-bot-chip:hover { background: #f0fdfa; border-color: #0f766e; color: #0f766e; }
+    .sc-bot-form { display: flex; gap: 8px; padding: 10px 12px; background: #fff; border-top: 1px solid #e2e8f0; }
+    .sc-bot-input {
+      flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; font-size: 13.5px; outline: none;
+    }
+    .sc-bot-input:focus { border-color: #0f766e; }
+    .sc-bot-send {
+      background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 0 14px;
+      font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+  </style>
+  <button id="sc-ai-bot-fab" type="button" aria-label="開啟 AI 客服機器人">
+    <span>🤖</span><span>AI 客服</span>
+  </button>
+  <div id="sc-ai-bot-drawer" role="dialog" aria-label="ShiftCraft AI 客服機器人">
+    <div class="sc-bot-head">
+      <div>
+        <div style="font-weight:700;font-size:14.5px;">班匠 AI 客服助手</div>
+        <div style="font-size:11.5px;opacity:0.85;">對話自動歸檔至您的專屬服務紀錄</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button id="sc-bot-escalate" type="button" style="background:rgba(255,255,255,0.18);color:#fff;border:none;border-radius:6px;padding:4px 8px;font-size:11.5px;cursor:pointer;">轉接真人</button>
+        <button id="sc-bot-close" type="button" style="background:transparent;color:#fff;border:none;font-size:16px;cursor:pointer;padding:2px 6px;">✕</button>
+      </div>
+    </div>
+    <div id="sc-bot-msgs" class="sc-bot-msgs">
+      <div class="sc-bot-bubble ai">您好！我是班匠 ShiftCraft AI 客服助手 👋
+請問有什麼排班、LINE 打卡、薪資報表或方案問題我可以協助您？所有問題都會同步歸檔，方便客服與技術團隊持續追蹤。</div>
+    </div>
+    <div class="sc-bot-chips">
+      <button type="button" class="sc-bot-chip" data-q="員工用 LINE 打卡顯示超出 GPS 範圍怎麼辦？">LINE 打卡異常</button>
+      <button type="button" class="sc-bot-chip" data-q="如何新增第二家分店並同步排班？">多店排班</button>
+      <button type="button" class="sc-bot-chip" data-q="月底薪資與銀行轉帳 CSV 要怎麼匯出？">薪資報表匯出</button>
+      <button type="button" class="sc-bot-chip" data-q="我想升級方案並增加門市數上限">升級方案</button>
+    </div>
+    <form id="sc-bot-form" class="sc-bot-form">
+      <input id="sc-bot-input" class="sc-bot-input" placeholder="輸入您的問題…" autocomplete="off" />
+      <button id="sc-bot-send" type="submit" class="sc-bot-send">送出</button>
+    </form>
+  </div>
+  <script>
+    (function initShiftCraftAiSupportBot() {
+      const fab = document.getElementById('sc-ai-bot-fab');
+      const drawer = document.getElementById('sc-ai-bot-drawer');
+      const closeBtn = document.getElementById('sc-bot-close');
+      const escBtn = document.getElementById('sc-bot-escalate');
+      const msgsEl = document.getElementById('sc-bot-msgs');
+      const form = document.getElementById('sc-bot-form');
+      const input = document.getElementById('sc-bot-input');
+      let currentThreadId = '';
+
+      function getAdminApiBase() {
+        return (
+          window.SHIFTCRAFT_ADMIN_API_URL ||
+          localStorage.getItem('shiftcraft_admin_api_url') ||
+          'https://ops.shiftcraftai.com'
+        ).replace(/\/$/, '');
+      }
+
+      function appendBubble(role, text) {
+        const div = document.createElement('div');
+        div.className = 'sc-bot-bubble ' + role;
+        div.textContent = text;
+        msgsEl.appendChild(div);
+        msgsEl.scrollTop = msgsEl.scrollHeight;
+        return div;
+      }
+
+      function getCustomerContext() {
+        const auth = (typeof App !== 'undefined' && App.auth) ? App.auth : {};
+        const ms = (typeof App !== 'undefined' && App.multiStore) ? App.multiStore : {};
+        return {
+          customer_email: auth.email || 'guest@shiftcraftai.com',
+          company_name: auth.companyName || 'ShiftCraft 客戶',
+          brand_id: ms.brandId || '',
+        };
+      }
+
+      function buildLocalReply(q, ctx) {
+        const s = String(q || '').toLowerCase();
+        const name = ctx.company_name ? ctx.company_name + ' 您好' : '您好';
+        if (/line|打卡|gps|qr|補卡|請假|簽核|綁定/.test(s)) {
+          return name + '！關於 LINE 打卡與簽核：\n1. 請至「人員管理」讓員工掃描專屬 QR Code 綁定 LINE。\n2. 若顯示超出 GPS 範圍，請至「門市設定」確認座標並將打卡半徑調至 150–200 公尺，並確認手機已開啟 LINE 定位權限。\n3. 換手機或清快取後點選圖文選單會自動恢復綁定，無須重掃。';
+        }
+        if (/薪資|加班費|勞基法|csv|匯出|銀行|現金/.test(s)) {
+          return name + '！關於薪資計算與匯出：\n1. 進入「薪資結算」選擇月份即可自動計算工時、加班費與請假扣款。\n2. 領現員工即使未填銀行帳號，也已支援直接匯出薪資與銀行轉帳 CSV。\n3. 若工時有落差，建議先檢查「考勤簽核」是否有待審核的補卡或加班單。';
+        }
+        if (/升級|訂閱|方案|費用|續約|匯款|多店|分店|門市/.test(s)) {
+          return name + '！關於方案升級與多門市：\n• 升級方案或擴充門市上限後，原有的員工資料與歷史班表都會完整保留。\n• 升級完成後系統會主動寄出《升級歡迎信》與《進階功能使用說明信》。\n• 若需立即協助開通，請點上方「轉接真人」或來信客服，我們會優先處理！';
+        }
+        if (/當機|閃退|錯誤|bug|異常|重複|失敗|打不開/.test(s)) {
+          return name + '！非常抱歉造成您的困擾！\n我已記錄您回報的異常狀況，方便的話請補充發生頁面（排班 / 考勤 / 薪資）與使用裝置，我們會優先交由技術團隊排查並回覆您！';
+        }
+        if (/排班|班表|連班|工時|工作站/.test(s)) {
+          return name + '！關於 AI 智慧排班：\n1. 先於「門市設定」確認各時段工作站與最低人力需求。\n2. 點選「AI 智慧排班」會自動避開勞基法連班與超時風險。\n3. 可在「人員管理」設定各員工的偏好班別後重新排班。';
+        }
+        return name + '！感謝詢問班匠 ShiftCraft AI 客服助手。\n您可以詢問我關於「AI 排班」、「LINE 打卡與 GPS」、「薪資與 CSV 匯出」或「多店與方案升級」的問題；若需要專人協助，請點上方「轉接真人」！';
+      }
+
+      async function sendQuestion(text) {
+        const q = String(text || '').trim();
+        if (!q) return;
+        appendBubble('user', q);
+        input.value = '';
+        const pending = appendBubble('ai', '正在為您查詢並建立問題檔案…');
+        const ctx = getCustomerContext();
+        try {
+          const resp = await fetch(getAdminApiBase() + '/api/public/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...ctx, thread_id: currentThreadId || undefined, message: q }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || '服務暫時無法連線');
+          currentThreadId = data.thread_id || currentThreadId;
+          pending.textContent = data.reply + (data.needs_human ? '\n\n📌 已同步歸檔並標記由專人持續追蹤。' : '');
+        } catch (err) {
+          pending.textContent = buildLocalReply(q, ctx);
+        }
+      }
+
+      fab.onclick = () => drawer.classList.toggle('open');
+      closeBtn.onclick = () => drawer.classList.remove('open');
+      form.onsubmit = (e) => { e.preventDefault(); sendQuestion(input.value); };
+      drawer.querySelectorAll('.sc-bot-chip').forEach((c) => {
+        c.onclick = () => sendQuestion(c.dataset.q);
+      });
+      escBtn.onclick = async () => {
+        if (!currentThreadId) {
+          appendBubble('ai', '請先輸入您遇到的問題，我會立即建檔並為您轉接真人客服！');
+          return;
+        }
+        try {
+          const ctx = getCustomerContext();
+          await fetch(getAdminApiBase() + '/api/public/chat/escalate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ thread_id: currentThreadId, customer_email: ctx.customer_email }),
+          });
+          appendBubble('ai', '✅ 已為您標記轉接真人客服，管理團隊會在「客戶問題檔案」中優先處理並透過 Email 回覆您！');
+        } catch {
+          appendBubble('ai', '已記錄您的真人協助需求，請確認雲端管理系統連線設定。');
+        }
+      };
+    })();
+  </script>
 </body>
 </html>

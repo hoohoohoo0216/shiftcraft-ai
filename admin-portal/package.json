@@ -1,0 +1,19 @@
+{
+  "name": "shiftcraft-admin-portal",
+  "version": "1.0.0",
+  "description": "ShiftCraft AI 雲端客戶帳號、訂閱與客服信管理系統（支援 AI Agent API）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.49.1",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "nodemailer": "^6.10.0"
+  }
+}
