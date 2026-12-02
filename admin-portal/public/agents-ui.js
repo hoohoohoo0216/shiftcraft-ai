@@ -569,7 +569,7 @@ function bindTaskActionEvents(container) {
 // ==================== SUBTAB 2: THREADS MARKETING PATROL ====================
 function renderThreadsSubtab(el) {
   const integ = agentsUiState.integrations || {};
-  let leads = [...agentsUiState.leads];
+  let leads = agentsUiState.leads.filter((l) => l.status !== 'SKIPPED');
   if (agentsUiState.leadFilters.status) {
     leads = leads.filter((l) => l.status === agentsUiState.leadFilters.status);
   }
@@ -665,7 +665,6 @@ function renderThreadsSubtab(el) {
           <option value="PENDING_REVIEW" ${agentsUiState.leadFilters.status === 'PENDING_REVIEW' ? 'selected' : ''}>待老闆審核</option>
           <option value="POSTED" ${agentsUiState.leadFilters.status === 'POSTED' ? 'selected' : ''}>已發布</option>
           <option value="REPLIED_BACK" ${agentsUiState.leadFilters.status === 'REPLIED_BACK' ? 'selected' : ''}>對方已回（潛客）</option>
-          <option value="SKIPPED" ${agentsUiState.leadFilters.status === 'SKIPPED' ? 'selected' : ''}>已略過</option>
         </select>
       </div>
       <div class="cell-sub">共 ${leads.length} 篇 Threads 餐飲貼文 · 修改草稿後可點「存為訓練範例」讓 Agent 越寫越像你</div>
@@ -886,7 +885,7 @@ function bindLeadCardEvents(container) {
           method: 'PATCH',
           body: JSON.stringify({ status: 'SKIPPED' }),
         });
-        showToast('已略過此貼文');
+        showToast('已從清單移除（之後海巡也不會再重複抓這篇）');
         await loadAgentsHub('threads');
       };
     }
