@@ -1638,7 +1638,7 @@
 
       const _finishBrandProvision = async (authUserId, brandName, storeCnt) => {
         const newBrandId = 'brand-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6);
-        const trialEndsAt = new Date(Date.now() + 14 * 86400000).toISOString();
+        const trialEndsAt = new Date(Date.now() + 30 * 86400000).toISOString();
         const newAcc = {
           email,
           auth_user_id: authUserId,
@@ -1651,7 +1651,7 @@
           max_stores: storeCnt,
           trial_ends_at: trialEndsAt,
           paid_until: null,
-          note: '官網自助註冊 14 天試用',
+          note: '官網自助註冊 1 個月免費試用',
           last_login_at: new Date().toISOString(),
         };
         let { error: insErr } = await sb.from('shiftcraft_accounts').insert(newAcc);
@@ -1669,7 +1669,7 @@
         App.mainTab = 'HR';
         App.auth.authBusy = false;
         App.auth.loginDraft = { email: '', password: '', confirmPassword: '', companyName: '', storeCount: 1 };
-        App.toast = `🎉 歡迎加入班匠！「${brandName}」全新空白門市空間已建立，14 天免費試用啟動（到期日 ${formatIsoDateTW(trialEndsAt)}），請先新增您的第一位員工！`;
+        App.toast = `🎉 歡迎加入班匠！「${brandName}」全新空白門市空間已建立，1 個月免費試用啟動（到期日 ${formatIsoDateTW(trialEndsAt)}），請先新增您的第一位員工！`;
         render();
         await initCloudSync(false);
         for (const stMeta of App.multiStore.stores) {
@@ -1704,7 +1704,7 @@
             } catch (ex) {}
             App.auth.authBusy = false;
             App.auth.authMode = 'LOGIN';
-            App.auth.authSuccessMsg = `📧 帳號驗證信已寄至 ${email}！請至信箱點擊驗證連結後，再回到這裡登入即可開通 14 天試用。`;
+            App.auth.authSuccessMsg = `📧 帳號驗證信已寄至 ${email}！請至信箱點擊驗證連結後，再回到這裡登入即可開通 1 個月免費試用。`;
             render();
             return;
           }
@@ -6361,7 +6361,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         return `
           <div class="mb-4 rounded-xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs ${urgent ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-teal-50/80 border-teal-200 text-teal-900'}">
             <div class="flex items-center gap-2">
-              <span class="font-bold">${urgent ? '⏰ 免費試用即將到期' : '🎉 14 天免費試用中'}</span>
+              <span class="font-bold">${urgent ? '⏰ 免費試用即將到期' : '🎉 1 個月免費試用中'}</span>
               <span>目前享有完整進階功能體驗 · 剩餘 <strong class="mono-num">${Math.max(0, ent.daysLeft)}</strong> 天（到期日 <span class="mono-num">${ent.expiresDateStr}</span>）</span>
             </div>
             <button onclick="App.mainTab='BILLING';App.billing.subTab='PLANS';render()" class="px-3 py-1 rounded-lg bg-[#0F766E] hover:bg-[#115E59] text-white font-bold cursor-pointer">查看方案 / 升級正式版</button>
@@ -6387,7 +6387,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         <div class="max-w-lg mx-auto my-8 bg-white border border-rose-200 rounded-2xl p-7 text-center space-y-4 shadow-xs">
           <div class="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center mx-auto text-xl">⏰</div>
           <div class="space-y-1">
-            <h2 class="text-lg font-bold text-slate-900">${isTrial ? '14 天免費試用已結束' : '訂閱方案已到期'}</h2>
+            <h2 class="text-lg font-bold text-slate-900">${isTrial ? '1 個月免費試用已結束' : '訂閱方案已到期'}</h2>
             <p class="text-xs text-slate-500">品牌「${App.auth.companyName}」到期日：<span class="mono-num font-semibold text-slate-700">${ent.expiresDateStr}</span></p>
           </div>
           <div class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 leading-relaxed">
@@ -9116,7 +9116,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
               </div>
 
               <div class="space-y-3 pt-4">
-                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-teal-100 text-xs font-semibold">月費 NT$690 起 · 14 天免費試用免綁卡</span>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-teal-100 text-xs font-semibold">月費 NT$690 起 · 1 個月免費試用免綁卡</span>
                 <h2 class="text-2xl sm:text-3xl font-bold leading-snug">排班、打卡、LINE 簽核到銀行薪轉，一站式餐飲門市管理</h2>
                 <p class="text-sm text-teal-100/90 leading-relaxed">免導入硬體、手機開通即用。內建台灣勞基法規合規檢查、外籍生工時提醒與店長休假副店代理簽核。</p>
               </div>
@@ -9149,7 +9149,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
               ${(a.authMode === 'LOGIN' || a.authMode === 'REGISTER') ? `
                 <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl font-bold text-xs">
                   <button onclick="App.auth.authMode='LOGIN';App.auth.authError='';App.auth.authSuccessMsg='';render()" class="py-2 rounded-lg cursor-pointer transition ${!isReg?'bg-white text-slate-900 shadow-xs':'text-slate-500'}">業者帳號登入</button>
-                  <button onclick="App.auth.authMode='REGISTER';App.auth.authError='';App.auth.authSuccessMsg='';render()" class="py-2 rounded-lg cursor-pointer transition ${isReg?'bg-white text-slate-900 shadow-xs':'text-slate-500'}">免費試用 14 天</button>
+                  <button onclick="App.auth.authMode='REGISTER';App.auth.authError='';App.auth.authSuccessMsg='';render()" class="py-2 rounded-lg cursor-pointer transition ${isReg?'bg-white text-slate-900 shadow-xs':'text-slate-500'}">免費試用 1 個月</button>
                 </div>
               ` : `
                 <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
@@ -9160,7 +9160,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
 
               <div>
                 <h1 class="text-lg font-bold text-slate-900">${a.authMode === 'FORGOT' ? '忘記密碼？透過信箱安全重設' : a.authMode === 'RESET' ? '設定您的新高強度密碼' : (isReg ? '建立餐飲品牌試用帳號' : '登入班匠營運管理後台')}</h1>
-                <p class="text-slate-500 mt-0.5">${a.authMode === 'FORGOT' ? '輸入您註冊的企業 Email，系統將寄送一次性安全重設連結至您的信箱' : a.authMode === 'RESET' ? '請設定至少 10 碼且包含英文大小寫與數字的新密碼' : (isReg ? '免先扣款，14 天內免費體驗完整功能，到期前隨時可切換月費方案' : '請輸入品牌負責人或店長帳號密碼')}</p>
+                <p class="text-slate-500 mt-0.5">${a.authMode === 'FORGOT' ? '輸入您註冊的企業 Email，系統將寄送一次性安全重設連結至您的信箱' : a.authMode === 'RESET' ? '請設定至少 10 碼且包含英文大小寫與數字的新密碼' : (isReg ? '免先扣款，1 個月內免費體驗完整功能，到期前隨時可切換月費方案' : '請輸入品牌負責人或店長帳號密碼')}</p>
               </div>
 
               ${a.authError ? `
@@ -9232,7 +9232,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                   ` : ''}
 
                   <button type="submit" ${a.authBusy ? 'disabled' : ''} class="w-full h-10 rounded-lg bg-[#0F766E] hover:bg-[#115E59] disabled:opacity-60 text-white font-bold text-xs cursor-pointer shadow-xs">
-                    ${a.authBusy ? '連線處理中…' : (isReg ? '立即開通 14 天免費試用' : '登入營運管理後台')}
+                    ${a.authBusy ? '連線處理中…' : (isReg ? '立即開通 1 個月免費試用' : '登入營運管理後台')}
                   </button>
                 `}
                 <div class="text-[10px] text-slate-400 text-center">
@@ -9271,7 +9271,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           ? '<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">方案已到期</span>'
           : ent.subStatus === 'ACTIVE'
             ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">正式訂閱中</span>'
-            : '<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-semibold">14 天免費試用中</span>';
+            : '<span class="px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 text-[11px] font-semibold">1 個月免費試用中</span>';
       const staffLimitText = ent.maxStaffPerStore === Infinity ? '不限人數' : `${ent.maxStaffPerStore} 人`;
 
       return `
@@ -11429,11 +11429,11 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '本次授權金額': { en: 'Charge Today', ja: '今回決済金額' },
       '確認刷卡並啟用方案': { en: 'Authorize & Activate Plan', ja: '決済確定してプラン有効化' },
       '業者帳號登入': { en: 'Operator Login', ja: '事業者ログイン' },
-      '免費試用 14 天': { en: '14-Day Free Trial', ja: '14日間無料トライアル' },
+      '免費試用 1 個月': { en: '1-Month Free Trial', ja: '1ヶ月間無料トライアル' },
       '登入班匠營運管理後台': { en: 'Sign in to ShiftCraft Ops', ja: 'ShiftCraft 管理画面へログイン' },
       '建立餐飲品牌試用帳號': { en: 'Create Restaurant Brand Trial Account', ja: '飲食ブランド トライアルアカウント作成' },
       '登入營運管理後台': { en: 'Sign In to Dashboard', ja: '管理画面へログイン' },
-      '立即開通 14 天免費試用': { en: 'Start 14-Day Free Trial', ja: '14日間無料トライアルを開始' },
+      '立即開通 1 個月免費試用': { en: 'Start 1-Month Free Trial', ja: '1ヶ月間無料トライアルを開始' },
       '或使用第三方快速登入': { en: 'Or continue with', ja: 'または外部アカウントでログイン' },
       '使用 LINE 企業帳號一鍵登入': { en: 'Sign in with LINE Business', ja: 'LINE法人アカウントでログイン' },
       '一鍵進入': { en: 'Quick Demo', ja: 'ワンクリック体験' },
@@ -11453,7 +11453,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '中信/國泰/玉山/台新 CSV 直接上傳': { en: 'Direct CSV upload for CTBC, Cathay, E.SUN & Taishin', ja: '中国信託・国泰・玉山・台新のCSVを直接出力' },
       '已服務 320+ 台灣手搖飲、早午餐與連鎖餐飲門市': { en: 'Trusted by 320+ tea shops, cafes & F&B chains in Taiwan', ja: '台湾のドリンク店・カフェ・飲食チェーン320店舗以上で導入' },
       'SSL 256-bit · PCI-DSS 金流加密': { en: 'SSL 256-bit · PCI-DSS Encrypted Billing', ja: 'SSL 256-bit・PCI-DSS 決済暗号化' },
-      '免先扣款，14 天內隨時可於後台綁定金流切換月費方案': { en: 'No upfront charge — bind payment & pick a monthly plan anytime within 14 days', ja: '初期課金なし・14日以内に管理画面から決済連携・月額プランへ切替可能' },
+      '免先扣款，1 個月內隨時可於後台綁定金流切換月費方案': { en: 'No upfront charge — bind payment & pick a monthly plan anytime within 1 month', ja: '初期課金なし・1ヶ月以内に管理画面から決済連携・月額プランへ切替可能' },
       '請輸入品牌負責人或店長帳號密碼': { en: 'Enter your brand owner or store manager credentials', ja: 'ブランド代表者または店長アカウント情報を入力してください' },
       '門市數': { en: 'Stores', ja: '店舗数' },
       '例：森茶餐飲有限公司': { en: 'e.g. Sanbei Tea Co., Ltd.', ja: '例：森茶飲食株式会社' },
@@ -11497,7 +11497,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
 
       // Auth & Security
       '請輸入帳號密碼': { en: 'Please enter email and password', ja: 'メールアドレスとパスワードを入力してください' },
-      '月費 NT$690 起 · 14 天免費試用免綁卡': { en: 'From NT$690/mo · 14-day free trial, no card required', ja: '月額NT$690〜・14日間無料体験（カード不要）' },
+      '月費 NT$690 起 · 1 個月免費試用免綁卡': { en: 'From NT$690/mo · 1-month free trial, no card required', ja: '月額NT$690〜・1ヶ月間無料体験（カード不要）' },
       '顯示密碼': { en: 'Show password', ja: 'パスワードを表示' },
       '隱藏密碼': { en: 'Hide password', ja: 'パスワードを隠す' },
       '🔒 採用企業級加密保護與異常登入防護，守護門市營運與員工個資安全': {
@@ -11508,9 +11508,9 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '一鍵體驗': { en: 'Instant Demo', ja: '今すぐ体験' },
       '至少 10 碼，須含大小寫英文與數字': { en: 'At least 10 chars with uppercase, lowercase & digits', ja: '10文字以上（英大文字・小文字・数字を含む）' },
       '請再次輸入相同密碼': { en: 'Re-enter the same password', ja: '同じパスワードを再入力してください' },
-      '免先扣款，14 天內免費體驗完整功能，到期前隨時可切換月費方案': {
-        en: 'No upfront charge. Enjoy full features free for 14 days and switch plans anytime.',
-        ja: '初期費用なし・14日間フル機能を無料体験。期間中はいつでもプラン変更可能です。',
+      '免先扣款，1 個月內免費體驗完整功能，到期前隨時可切換月費方案': {
+        en: 'No upfront charge. Enjoy full features free for 1 month and switch plans anytime.',
+        ja: '初期費用なし・1ヶ月間フル機能を無料体験。期間中はいつでもプラン変更可能です。',
       },
       '設定高強度密碼 *': { en: 'Set Strong Password *', ja: '強力なパスワードを設定 *' },
       '安全要求：至少 10 碼，並同時包含英文大寫、英文小寫與數字': {
@@ -12050,7 +12050,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
 
       // Subscription Expiry & Plan Upgrade Gates
       '訂閱方案已到期': { en: 'Subscription Expired', ja: 'サブスクリプション期限切れ' },
-      '14 天免費試用已結束': { en: '14-Day Free Trial Ended', ja: '14日間の無料体験が終了しました' },
+      '1 個月免費試用已結束': { en: '1-Month Free Trial Ended', ja: '1ヶ月間の無料体験が終了しました' },
       '請放心，您的所有門市班表、員工資料與打卡紀錄都已': { en: 'Rest assured, all your shifts, staff profiles, and punch records are ', ja: 'ご安心ください。シフト表・スタッフ情報・打刻履歴はすべて' },
       '安全保留在雲端': { en: 'safely preserved in the cloud', ja: 'クラウド上に安全に保管されています' },
       '。完成續約開通後，所有資料會立刻恢復使用。': { en: '. Renew your plan to restore full access immediately.', ja: '。更新手続き完了後、すぐに全データをご利用いただけます。' },
@@ -12102,7 +12102,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '」存取權限。為保護門市薪資、人事個資與營運機密，系統已隱藏所有高權限資料。': { en: '". Sensitive payroll, HR, and operational data are hidden.', ja: '」の閲覧権限がありません。給与・人事・機密保護のためデータは非表示です。' },
       '目前享有完整進階功能體驗 · 剩餘': { en: 'Full Advanced trial active · Remaining:', ja: 'アドバンス全機能トライアル中・残り' },
       '天（到期日': { en: 'days (Expires:', ja: '日（有効期限：' },
-      '🎉 14 天免費試用中': { en: '🎉 14-Day Free Trial Active', ja: '🎉 14日間無料トライアル中' },
+      '🎉 1 個月免費試用中': { en: '🎉 1-Month Free Trial Active', ja: '🎉 1ヶ月間無料トライアル中' },
       '查看方案 / 升級正式版': { en: 'View Plans / Upgrade', ja: 'プラン確認 / 正式版へ' },
       '正式訂閱中': { en: 'Active Subscription', ja: '正式契約中' },
       '方案已到期 · 點此續約': { en: 'Plan Expired · Renew Now', ja: '期限切れ・更新する' },
@@ -12228,7 +12228,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '），請提前續約以免影響門市使用。': { en: '). Please renew early to avoid service interruption.', ja: '）。継続利用のためお早めに更新してください。' },
       '前往續約': { en: 'Renew Now', ja: '更新する' },
       '方案已到期': { en: 'Plan Expired', ja: '契約期限切れ' },
-      '14 天免費試用中': { en: '14-Day Free Trial', ja: '14日間無料トライアル中' },
+      '1 個月免費試用中': { en: '1-Month Free Trial', ja: '1ヶ月間無料トライアル中' },
       '體驗模式': { en: 'Demo Mode', ja: 'デモモード' },
       '體驗模式無期限': { en: 'Unlimited Demo Mode', ja: 'デモモード（無期限）' },
       '已到期': { en: 'Expired', ja: '期限切れ' },
@@ -12820,7 +12820,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^✅ 已綁定為「(.+?)」並同步至雲端（換手機免重掃）！建議順手加入官方帳號方便在家請假。$/, { en: '✅ Bound as "$1" & synced to cloud! Add our Official Account for easy mobile access.', ja: '✅ 「$1」として連携・クラウド同期しました！公式アカウントの友だち追加をおすすめします。' }],
       [/^已解除「(.+?)」的 LINE 綁定，該員工可重新於 LINE 選擇身分。$/, { en: 'Unbound LINE for "$1". They can re-select their identity in LINE.', ja: '「$1」のLINE連携を解除しました。LINE上で再選択できます。' }],
       [/^已複製「(.+?)」專屬 LINE 員工連結！傳到門市群組或 Keep 筆記即可隨時開啟。$/, { en: 'Copied LINE staff link for "$1"! Share in store group or Keep Memo.', ja: '「$1」専用LINEスタッフURLをコピーしました！グループやKeepメモに共有してください。' }],
-      [/^🎉 歡迎加入班匠！「(.+?)」全新空白門市空間已建立，14 天免費試用啟動（到期日 (.+?)），請先新增您的第一位員工！$/, { en: '🎉 Welcome to ShiftCraft! "$1" workspace created with 14-day free trial (ends $2). Add your first employee!', ja: '🎉 班匠へようこそ！「$1」の新規店舗を作成し14日間無料トライアルを開始（期限 $2）。最初のスタッフを登録しましょう！' }],
+      [/^🎉 歡迎加入班匠！「(.+?)」全新空白門市空間已建立，1 個月免費試用啟動（到期日 (.+?)），請先新增您的第一位員工！$/, { en: '🎉 Welcome to ShiftCraft! "$1" workspace created with 1-month free trial (ends $2). Add your first employee!', ja: '🎉 班匠へようこそ！「$1」の新規店舗を作成し1ヶ月間無料トライアルを開始（期限 $2）。最初のスタッフを登録しましょう！' }],
       [/^歡迎回來「(.+?)」！已為您啟動帳號安全升級，建議至信箱點擊驗證連結完成最後一步。$/, { en: 'Welcome back "$1"! Security upgrade active—please click the verification link in your email.', ja: 'おかえりなさい「$1」！セキュリティ強化が有効です。メールの認証リンクをクリックしてください。' }],
       [/^已切換至門市「(.+?)」$/, { en: 'Switched to store "$1"', ja: '店舗「$1」に切り替えました' }],
       [/^目前已達訂閱門市上限（(\d+) 間門市），請前往「帳號與訂閱」增加門市數後再新增分店。$/, { en: 'Store limit reached ($1 stores). Add store seats in Account & Billing first.', ja: '契約店舗上限（$1店舗）に達しています。「アカウント・契約」で店舗数を追加してください。' }],
@@ -12882,7 +12882,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^已更新帳號狀態：目前方案已於 (.+?) 到期，請續約開通。$/, { en: 'Account status updated: Plan expired on $1. Please renew to continue.', ja: 'アカウント状態更新：プランは $1 に期限切れです。更新してください。' }],
       [/^已更新帳號狀態：(.+?)（(正式訂閱中|免費試用中)，到期日 (.+?)，剩餘 (\d+) 天）$/, { en: 'Account status updated: $1 ($2, expires $3, $4d left)', ja: 'アカウント状態更新：$1（$2・期限 $3・残$4日）' }],
       [/^📧 密碼重設信已寄至 (.+?)，請至信箱點擊連結即可設定新密碼（若未收到請檢查垃圾信件匣）。$/, { en: '📧 Password reset email sent to $1. Click the link in your inbox (check spam if missing).', ja: '📧 パスワード再設定メールを $1 へ送信しました。受信箱のリンクをクリックしてください（迷惑メールもご確認ください）。' }],
-      [/^📧 帳號驗證信已寄至 (.+?)！請至信箱點擊驗證連結後，再回到這裡登入即可開通 14 天試用。$/, { en: '📧 Verification email sent to $1! Click the link in your inbox, then sign in to activate your 14-day trial.', ja: '📧 認証メールを $1 へ送信しました！メール内のリンクをクリック後、ログインすると14日間無料トライアルが開始されます。' }],
+      [/^📧 帳號驗證信已寄至 (.+?)！請至信箱點擊驗證連結後，再回到這裡登入即可開通 1 個月免費試用。$/, { en: '📧 Verification email sent to $1! Click the link in your inbox, then sign in to activate your 1-month trial.', ja: '📧 認証メールを $1 へ送信しました！メール内のリンクをクリック後、ログインすると1ヶ月間無料トライアルが開始されます。' }],
       [/^📧 已為您的既有帳號啟動安全升級！驗證信已寄至 (.+?)，請點擊信中確認連結後再回來登入，原本門市資料皆完整保留。$/, { en: '📧 Security upgrade started! Verification email sent to $1. Confirm the link to sign in—all store data is preserved.', ja: '📧 セキュリティ強化を開始しました。$1 宛の認証リンクを確認後ログインしてください（既存データは完全保持）。' }],
       [/^此帳號連續密碼錯誤過多，已暫時鎖定，請於 (\d+) 分鐘後再試。$/, { en: 'Too many failed password attempts. Locked temporarily; retry in $1 min(s).', ja: 'パスワード誤入力が続いたため一時ロックされました。$1分後に再試行してください。' }],
       [/^密碼連續錯誤過多，已暫時鎖定 (\d+) 分鐘。$/, { en: 'Too many failed password attempts. Locked for $1 min(s).', ja: 'パスワード誤入力が多いため$1分間ロックされました。' }],

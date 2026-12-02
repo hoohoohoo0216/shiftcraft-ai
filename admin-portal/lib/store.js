@@ -482,7 +482,7 @@ class Store {
     }
 
     const now = new Date();
-    const trialDays = Number(input.trial_days || 14);
+    const trialDays = Number(input.trial_days || 30);
     const subStatus = (input.sub_status || 'TRIAL').toUpperCase();
     const planCode = (input.plan_code || 'PRO').toUpperCase();
     const billingCycle = (input.billing_cycle || 'MONTHLY').toUpperCase();

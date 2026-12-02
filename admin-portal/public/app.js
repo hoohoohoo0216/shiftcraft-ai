@@ -50,7 +50,7 @@ const SEVERITY_BADGE = {
 
 const STATUS_BADGE = {
   ACTIVE: ['正式付費', 'badge-ok'],
-  TRIAL: ['14天試用', 'badge-warn'],
+  TRIAL: ['1個月試用', 'badge-warn'],
   SUSPENDED: ['已停權', 'badge-danger'],
   OPEN: ['待處理', 'badge-danger'],
   PENDING: ['等待回覆', 'badge-warn'],
@@ -235,7 +235,7 @@ async function loadOverview() {
         <div class="kpi-sub">近期登錄收款 NT$${k.recentRevenueTwd.toLocaleString()}</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">14 天試用中</div>
+        <div class="kpi-label">1 個月試用中</div>
         <div class="kpi-value">${k.trialAccounts}</div>
         <div class="kpi-sub">可追蹤轉換正式訂閱</div>
       </div>
@@ -349,7 +349,7 @@ async function loadAccounts() {
         <select id="acc-status" class="select select-inline">
           <option value="">全部狀態</option>
           <option value="ACTIVE" ${state.accountFilters.status === 'ACTIVE' ? 'selected' : ''}>正式付費</option>
-          <option value="TRIAL" ${state.accountFilters.status === 'TRIAL' ? 'selected' : ''}>14天試用</option>
+          <option value="TRIAL" ${state.accountFilters.status === 'TRIAL' ? 'selected' : ''}>1個月試用</option>
           <option value="SUSPENDED" ${state.accountFilters.status === 'SUSPENDED' ? 'selected' : ''}>已停權</option>
         </select>
         <select id="acc-plan" class="select select-inline">
@@ -1212,7 +1212,7 @@ function openCreateAccountModal() {
       <div class="form-field">
         <label class="form-label">初始狀態</label>
         <select name="sub_status" class="select">
-          <option value="TRIAL">14 天免費試用 (TRIAL)</option>
+          <option value="TRIAL">1 個月免費試用 (TRIAL)</option>
           <option value="ACTIVE">直接開通正式付費 (ACTIVE)</option>
         </select>
       </div>

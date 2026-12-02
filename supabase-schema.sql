@@ -36,7 +36,7 @@ begin
   end if;
 end $$;
 
--- 2. 餐廳品牌帳號、14 天免費試用與付費方案管理表
+-- 2. 餐廳品牌帳號、1 個月免費試用與付費方案管理表
 create table if not exists public.shiftcraft_accounts (
   email text primary key,
   password_hash text not null,
@@ -46,7 +46,7 @@ create table if not exists public.shiftcraft_accounts (
   sub_status text not null default 'TRIAL',       -- TRIAL (試用中) | ACTIVE (正式付費) | SUSPENDED (停權)
   billing_cycle text not null default 'MONTHLY',  -- MONTHLY (月繳) | YEARLY (年繳)
   max_stores integer not null default 1,          -- 訂閱門市數上限
-  trial_ends_at timestamptz not null default (now() + interval '14 days'),
+  trial_ends_at timestamptz not null default (now() + interval '30 days'),
   paid_until timestamptz,                         -- 正式付費到期日（例如 2026-12-31T23:59:59+08:00）
   note text default '',                           -- 管理者備註（例：藍新已入帳 NT$1,290）
   created_at timestamptz not null default now(),
