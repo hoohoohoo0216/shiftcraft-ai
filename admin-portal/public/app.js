@@ -1282,6 +1282,13 @@ function openCreateAccountModal() {
   };
 }
 
+function toDateInputVal(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toISOString().slice(0, 10);
+}
+
 function openEditAccountModal(acc) {
   openModal(
     `編輯帳號：${acc.company_name}`,
@@ -1290,10 +1297,14 @@ function openEditAccountModal(acc) {
         <label class="form-label">品牌 / 公司名稱</label>
         <input name="company_name" class="input" value="${esc(acc.company_name)}" required />
       </div>
+      <div class="form-field full">
+        <label class="form-label">登入 Email（變更後自動同步登入信箱，原門市與員工資料 100% 保留）</label>
+        <input name="new_email" type="email" class="input mono" value="${esc(acc.email)}" required />
+      </div>
       <div class="form-field">
         <label class="form-label">帳號狀態</label>
         <select name="sub_status" class="select">
-          <option value="TRIAL" ${acc.sub_status === 'TRIAL' ? 'selected' : ''}>14天試用 (TRIAL)</option>
+          <option value="TRIAL" ${acc.sub_status === 'TRIAL' ? 'selected' : ''}>試用中 (TRIAL)</option>
           <option value="ACTIVE" ${acc.sub_status === 'ACTIVE' ? 'selected' : ''}>正式付費 (ACTIVE)</option>
           <option value="SUSPENDED" ${acc.sub_status === 'SUSPENDED' ? 'selected' : ''}>已停權 (SUSPENDED)</option>
         </select>
@@ -1301,6 +1312,17 @@ function openEditAccountModal(acc) {
       <div class="form-field">
         <label class="form-label">門市數量上限</label>
         <input name="max_stores" type="number" min="1" class="input" value="${acc.max_stores}" />
+      </div>
+      <div class="form-field">
+        <label class="form-label">試用到期日</label>
+        <div style="display:flex;gap:6px;">
+          <input id="edit-trial-date" name="trial_ends_date" type="date" class="input" value="${toDateInputVal(acc.trial_ends_at)}" />
+          <button type="button" class="btn btn-sm" id="btn-trial-30d" title="從今天起延長 30 天">+30天</button>
+        </div>
+      </div>
+      <div class="form-field">
+        <label class="form-label">正式付費到期日（選填）</label>
+        <input name="paid_until_date" type="date" class="input" value="${toDateInputVal(acc.paid_until)}" />
       </div>
       <div class="form-field full">
         <label class="form-label">備註</label>
@@ -1311,21 +1333,41 @@ function openEditAccountModal(acc) {
      <button class="btn btn-primary" id="modal-save">儲存變更</button>`
   );
 
+  document.getElementById('btn-trial-30d').onclick = () => {
+    const d = new Date(Date.now() + 30 * 86400000);
+    document.getElementById('edit-trial-date').value = d.toISOString().slice(0, 10);
+  };
+
   document.getElementById('modal-cancel').onclick = closeModal;
   document.getElementById('modal-save').onclick = async () => {
-    const fd = new FormData(document.getElementById('edit-acc-form'));
+    const f = document.getElementById('edit-acc-form');
+    if (!f.reportValidity()) return;
+    const fd = new FormData(f);
+    const trialDate = fd.get('trial_ends_date');
+    const paidDate = fd.get('paid_until_date');
+    const newEmail = String(fd.get('new_email') || '').trim().toLowerCase();
+    const payload = {
+      company_name: fd.get('company_name'),
+      sub_status: fd.get('sub_status'),
+      max_stores: Number(fd.get('max_stores') || 1),
+      note: fd.get('note'),
+    };
+    if (newEmail && newEmail !== acc.email.toLowerCase()) {
+      payload.new_email = newEmail;
+    }
+    if (trialDate) {
+      payload.trial_ends_at = `${trialDate}T23:59:59+08:00`;
+    }
+    if (paidDate) {
+      payload.paid_until = `${paidDate}T23:59:59+08:00`;
+    }
     try {
       await api(`/api/v1/accounts/${encodeURIComponent(acc.email)}`, {
         method: 'PATCH',
-        body: JSON.stringify({
-          company_name: fd.get('company_name'),
-          sub_status: fd.get('sub_status'),
-          max_stores: Number(fd.get('max_stores') || 1),
-          note: fd.get('note'),
-        }),
+        body: JSON.stringify(payload),
       });
       closeModal();
-      showToast('已更新客戶帳號');
+      showToast(payload.new_email ? `已更新登入信箱為 ${payload.new_email}（原資料完整保留）` : '已更新客戶帳號');
       await switchTab(state.tab);
     } catch (err) {
       showToast(err.message);

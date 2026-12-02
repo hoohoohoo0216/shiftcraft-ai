@@ -546,6 +546,12 @@ class Store {
 
   async updateAccount(email, patch) {
     const norm = String(email || '').trim().toLowerCase();
+    const newEmail = patch.new_email ? String(patch.new_email).trim().toLowerCase() : '';
+    const isEmailChange = Boolean(newEmail && newEmail !== norm);
+    if (isEmailChange && !newEmail.includes('@')) {
+      throw Object.assign(new Error('新的登入 Email 格式不正確'), { status: 400 });
+    }
+
     const allowed = [
       'company_name',
       'plan_code',
@@ -564,8 +570,32 @@ class Store {
     if (cleanPatch.sub_status) cleanPatch.sub_status = String(cleanPatch.sub_status).toUpperCase();
     if (cleanPatch.billing_cycle) cleanPatch.billing_cycle = String(cleanPatch.billing_cycle).toUpperCase();
     if (cleanPatch.max_stores !== undefined) cleanPatch.max_stores = Math.max(1, Number(cleanPatch.max_stores));
+    if (isEmailChange) cleanPatch.email = newEmail;
 
     if (this.mode === 'supabase') {
+      if (isEmailChange) {
+        const dup = await this.getAccount(newEmail);
+        if (dup) throw Object.assign(new Error(`新信箱 ${newEmail} 已被其他帳號使用`), { status: 409 });
+
+        // Sync Supabase Auth login email (preserves password & user id)
+        if (this.hasServiceRole) {
+          const cur = await this.getAccount(norm);
+          let authUserId = cur?.auth_user_id || '';
+          if (!authUserId) {
+            const { data: listed } = await this.sb.auth.admin.listUsers({ page: 1, perPage: 1000 });
+            const matched = (listed?.users || []).find((u) => (u.email || '').toLowerCase() === norm);
+            if (matched) authUserId = matched.id;
+          }
+          if (authUserId) {
+            const { error: authErr } = await this.sb.auth.admin.updateUserById(authUserId, {
+              email: newEmail,
+              email_confirm: true,
+            });
+            if (authErr) throw new Error(`更新 Supabase Auth 登入信箱失敗：${authErr.message}`);
+          }
+        }
+      }
+
       const { data, error } = await this.sb
         .from('shiftcraft_accounts')
         .update(cleanPatch)
@@ -573,12 +603,30 @@ class Store {
         .select()
         .single();
       if (error) throw error;
+
+      if (isEmailChange) {
+        await this.sb
+          .from('shiftcraft_support_emails')
+          .update({ customer_email: newEmail })
+          .eq('customer_email', norm);
+      }
       return data;
     }
 
     const idx = this.sim.accounts.findIndex((a) => a.email.toLowerCase() === norm);
     if (idx === -1) throw Object.assign(new Error('找不到此客戶帳號'), { status: 404 });
+    if (isEmailChange && this.sim.accounts.some((a) => a.email.toLowerCase() === newEmail)) {
+      throw Object.assign(new Error(`新信箱 ${newEmail} 已被其他帳號使用`), { status: 409 });
+    }
     this.sim.accounts[idx] = { ...this.sim.accounts[idx], ...cleanPatch };
+    if (isEmailChange) {
+      for (const s of this.sim.subscription_events) {
+        if (s.email.toLowerCase() === norm) s.email = newEmail;
+      }
+      for (const m of this.sim.support_emails) {
+        if (m.customer_email.toLowerCase() === norm) m.customer_email = newEmail;
+      }
+    }
     this._saveSim();
     return this.sim.accounts[idx];
   }
