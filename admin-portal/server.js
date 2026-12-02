@@ -1157,17 +1157,22 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       savedLeads.push(saved);
     }
 
+    const modeLabel =
+      patrolRes.source_mode === 'THREADS_LIVE_API'
+        ? 'Meta Threads API'
+        : 'Google Search 公開海巡';
+
     const task = await store.createAgentTask({
       agent_key: 'marketing',
       task_type: 'THREADS_PATROL',
       title: `Threads 真實海巡完成（新增 ${savedLeads.length} 篇貼文）`,
-      description: `Threads 即時 API · 關鍵字：${patrolRes.keywords_used.slice(0, 6).join('、')}${patrolRes.notice ? `\n${patrolRes.notice}` : ''}`,
+      description: `引擎：${modeLabel} · 關鍵字：${patrolRes.keywords_used.slice(0, 6).join('、')}${patrolRes.notice ? `\n${patrolRes.notice}` : ''}`,
       priority: 'MEDIUM',
       status: savedLeads.length ? 'AWAITING_APPROVAL' : 'COMPLETED',
       source_type: 'MANUAL',
       input_payload: { keywords: patrolRes.keywords_used, limit },
       output_payload: {
-        source_mode: 'THREADS_LIVE_API',
+        source_mode: patrolRes.source_mode,
         discovered_count: savedLeads.length,
         lead_ids: savedLeads.map((l) => l.id),
         notice: patrolRes.notice || '',
@@ -1180,12 +1185,13 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       actor_name: 'Marketing-Agent',
       action: 'marketing.threads.patrol',
       target: task.id,
-      summary: `行銷 Agent 完成 Threads 真實海巡，新增 ${savedLeads.length} 篇餐飲痛點貼文並產出台灣口吻草稿`,
-      payload: { source_mode: 'THREADS_LIVE_API', count: savedLeads.length },
+      summary: `行銷 Agent 完成 Threads 真實海巡（${modeLabel}），新增 ${savedLeads.length} 篇餐飲痛點貼文並產出台灣口吻草稿`,
+      payload: { source_mode: patrolRes.source_mode, count: savedLeads.length, keywords: patrolRes.keywords_used },
     });
 
     res.status(201).json({
-      source_mode: 'THREADS_LIVE_API',
+      source_mode: patrolRes.source_mode,
+      keywords_used: patrolRes.keywords_used,
       notice: patrolRes.notice || '',
       leads: savedLeads,
       task,

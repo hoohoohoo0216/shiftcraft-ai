@@ -579,6 +579,200 @@ async function searchThreadsLiveApi({ keywords, limit = 5, accessToken }) {
   return found;
 }
 
+async function resolveRedirectUrl(uri) {
+  const raw = String(uri || '').trim();
+  if (!raw || !raw.includes('vertexaisearch.cloud.google.com')) return raw;
+  try {
+    const resp = await fetch(raw, {
+      method: 'GET',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(3000),
+    });
+    const loc = resp.headers.get('location');
+    if (loc && /^https?:\/\//i.test(loc)) return loc;
+  } catch {
+    // Keep original Google grounding redirect URL (still clickable in browser)
+  }
+  return raw;
+}
+
+function extractThreadsMetaFromUrl(url, fallbackText = '') {
+  const cleanUrl = String(url || '').trim();
+  const handleMatch = cleanUrl.match(/threads\.(?:net|com)\/@([A-Za-z0-9._]+)/i);
+  const postMatch = cleanUrl.match(/\/post\/([A-Za-z0-9_-]+)/i);
+  const handle = handleMatch ? `@${handleMatch[1]}` : '';
+  const hash = crypto
+    .createHash('sha1')
+    .update(cleanUrl || fallbackText || String(Date.now()))
+    .digest('hex')
+    .slice(0, 12);
+  return {
+    handle,
+    external_post_id: postMatch ? `th-web-${postMatch[1]}` : `th-web-${hash}`,
+    is_threads_url: /threads\.(?:net|com)/i.test(cleanUrl),
+  };
+}
+
+async function searchThreadsViaGeminiSearch({ keywords, limit = 5 }) {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw Object.assign(
+      new Error('尚未設定 GEMINI_API_KEY，無法啟動 Google Search 公開 Threads 海巡！'),
+      { status: 400 }
+    );
+  }
+
+  // Pick 3 keywords with light shuffle so each patrol discovers fresh Threads posts
+  const pool = [...(keywords && keywords.length ? keywords : ['餐飲排班', '算薪水', '加班費', '打卡', '店長日常'])];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked = pool.slice(0, 3);
+  const searchQueryHint = picked.map((k) => `"${k}"`).join(' OR ');
+
+  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+  const prompt = `請使用 Google Search 工具搜尋台灣 Threads（site:threads.net 或 site:threads.com）上「真實存在」的公開貼文，主題關於台灣餐飲業老闆、店長或員工討論：${searchQueryHint}（例如排班、班表、算薪水、加班費、打卡、工讀生管理、餐飲缺工、開分店等真實痛點）。
+
+重要規則：
+1. 必須全部來自這次 Google Search 實際查到的真實 Threads 貼文，【絕對禁止編造或虛構貼文】。
+2. 優先挑選有明確貼文連結（threads.net/@.../post/... 或 threads.com/@.../post/...）的台灣繁體中文貼文。
+3. 請整理出最多 ${Math.min(8, Math.max(4, limit + 2))} 篇真實貼文，並只回傳純 JSON 陣列（不要加 markdown 標記或額外解釋），格式如下：
+[
+  {
+    "author_handle": "@帳號名稱",
+    "author_name": "發文者顯示名稱",
+    "post_url": "完整的 threads.net 或 threads.com 貼文網址",
+    "post_text": "該篇貼文的真實內容摘要或原文（繁體中文）"
+  }
+]`;
+
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      tools: [{ google_search: {} }],
+      generationConfig: { temperature: 0.2 },
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw Object.assign(
+      new Error(`Gemini Google Search 公開海巡失敗 (${resp.status})：${errText.slice(0, 220)}`),
+      { status: 502 }
+    );
+  }
+
+  const data = await resp.json();
+  const cand = data?.candidates?.[0] || {};
+  const rawText = (cand?.content?.parts || []).map((p) => p.text || '').join('\n').trim();
+  const rawChunks = cand?.groundingMetadata?.groundingChunks || [];
+
+  // Resolve real grounded web URLs in parallel
+  const resolvedChunks = await Promise.all(
+    rawChunks
+      .filter((c) => c?.web?.uri)
+      .slice(0, 15)
+      .map(async (c) => {
+        const resolvedUrl = await resolveRedirectUrl(c.web.uri);
+        const meta = extractThreadsMetaFromUrl(resolvedUrl, c.web.title || '');
+        return {
+          title: String(c.web.title || '').trim(),
+          uri: resolvedUrl,
+          raw_uri: c.web.uri,
+          ...meta,
+        };
+      })
+  );
+
+  const threadsChunks = resolvedChunks.filter(
+    (c) => c.is_threads_url || /threads/i.test(c.title)
+  );
+
+  // Parse structured JSON posts returned by Gemini
+  let parsedPosts = [];
+  try {
+    const jsonMatch = rawText.match(/\[[\s\S]*\]/);
+    if (jsonMatch) {
+      const arr = JSON.parse(jsonMatch[0]);
+      if (Array.isArray(arr)) parsedPosts = arr;
+    }
+  } catch (err) {
+    console.warn('[Gemini Threads Search] JSON parse fallback to grounding chunks:', err.message);
+  }
+
+  const results = [];
+  const seenIds = new Set();
+
+  // Prefer Gemini-structured posts backed by real Google Search grounding
+  if (parsedPosts.length && resolvedChunks.length) {
+    for (let i = 0; i < parsedPosts.length; i++) {
+      const p = parsedPosts[i];
+      const text = String(p?.post_text || '').trim();
+      if (text.length < 8) continue;
+
+      let postUrl = String(p?.post_url || '').trim();
+      let handle = String(p?.author_handle || '').trim();
+      if (handle && !handle.startsWith('@')) handle = `@${handle}`;
+
+      // Match against real grounded Threads chunk to guarantee valid clickable URL
+      const matchedChunk =
+        threadsChunks.find((c) => handle && c.handle && c.handle.toLowerCase() === handle.toLowerCase()) ||
+        threadsChunks.find((c) => postUrl && c.uri === postUrl) ||
+        threadsChunks[i] ||
+        null;
+
+      if (!/threads\.(?:net|com)/i.test(postUrl) && matchedChunk) {
+        postUrl = matchedChunk.uri;
+      }
+      if (!postUrl && matchedChunk) postUrl = matchedChunk.uri;
+      if (!postUrl) continue;
+
+      const meta = extractThreadsMetaFromUrl(postUrl, text);
+      const finalHandle = handle || meta.handle || matchedChunk?.handle || '@threads_user';
+      if (seenIds.has(meta.external_post_id)) continue;
+      seenIds.add(meta.external_post_id);
+
+      results.push({
+        external_post_id: meta.external_post_id,
+        author_handle: finalHandle,
+        author_name: String(p?.author_name || '').trim() || finalHandle.replace(/^@/, ''),
+        post_url: postUrl,
+        post_text: text,
+      });
+    }
+  }
+
+  // Fallback: if JSON array was empty or unparseable, build leads directly from grounded Threads chunks
+  if (!results.length && threadsChunks.length) {
+    for (const chunk of threadsChunks) {
+      if (seenIds.has(chunk.external_post_id)) continue;
+      seenIds.add(chunk.external_post_id);
+      const cleanTitle = chunk.title.replace(/\s*[•·|—-]\s*Threads.*$/i, '').trim();
+      if (!cleanTitle) continue;
+      results.push({
+        external_post_id: chunk.external_post_id,
+        author_handle: chunk.handle || '@threads_user',
+        author_name: (chunk.handle || 'Threads 餐飲用戶').replace(/^@/, ''),
+        post_url: chunk.uri,
+        post_text: cleanTitle,
+      });
+    }
+  }
+
+  return {
+    posts: results,
+    picked_keywords: picked,
+    grounding_queries: cand?.groundingMetadata?.webSearchQueries || [],
+  };
+}
+
 async function patrolThreads({
   agentConfig = DEFAULT_AGENT_CONFIGS.marketing,
   keywords,
@@ -587,35 +781,63 @@ async function patrolThreads({
 }) {
   const persona = agentConfig?.persona_config || {};
   const threadsAuth = resolveThreadsAuth(agentConfig);
-  if (!threadsAuth.connected) {
-    throw Object.assign(
-      new Error('尚未綁定 Threads 帳號，請先點「🔗 綁定 Threads 帳號」完成 Meta Threads API 連線再執行海巡！'),
-      { status: 400 }
-    );
-  }
-
   const activeKeywords = (keywords && keywords.length ? keywords : persona.keywords) || [
     '餐飲排班',
     '算薪水',
     '打卡',
+    '加班費',
+    '工讀生排班',
   ];
 
-  const livePosts = await searchThreadsLiveApi({
-    keywords: activeKeywords,
-    limit: limit + 5,
-    accessToken: threadsAuth.access_token,
-  });
+  let livePosts = [];
+  let sourceMode = 'GEMINI_WEB_SEARCH';
+  let usedKeywords = activeKeywords;
+  let notice = '';
+
+  // 1. If Meta Threads API is connected, try official keyword_search first (works automatically once App Review passes)
+  let metaError = null;
+  if (threadsAuth.connected) {
+    try {
+      const metaPosts = await searchThreadsLiveApi({
+        keywords: activeKeywords,
+        limit: limit + 5,
+        accessToken: threadsAuth.access_token,
+      });
+      if (Array.isArray(metaPosts) && metaPosts.length > 0) {
+        livePosts = metaPosts;
+        sourceMode = 'THREADS_LIVE_API';
+      }
+    } catch (err) {
+      metaError = err.message;
+      console.warn('[Threads Patrol] Meta keyword_search unavailable, switching to Gemini Google Search:', err.message);
+    }
+  }
+
+  // 2. Use Gemini Google Search Grounding (real public Threads posts, zero Meta App Review needed!)
+  if (!livePosts.length) {
+    if (!process.env.GEMINI_API_KEY) {
+      throw Object.assign(
+        new Error(metaError || '尚未設定 GEMINI_API_KEY，無法執行公開 Threads 海巡！'),
+        { status: 400 }
+      );
+    }
+    const gRes = await searchThreadsViaGeminiSearch({
+      keywords: activeKeywords,
+      limit: limit + 3,
+    });
+    livePosts = gRes.posts || [];
+    usedKeywords = gRes.picked_keywords || activeKeywords;
+    sourceMode = 'GEMINI_WEB_SEARCH';
+  }
 
   const rawPosts = (livePosts || [])
     .filter((p) => !existingExternalIds.has(p.external_post_id))
     .slice(0, limit);
 
-  let notice = '';
   if (!livePosts.length) {
-    notice =
-      'Threads API 搜尋成功，但本次關鍵字查無符合貼文（提醒：若 Meta App 的 threads_keyword_search 尚未通過 App Review，Meta 只會回傳自己帳號的貼文；你也可以先調整關鍵字或使用「➕ 貼入 Threads 貼文分析」）。';
+    notice = `本次以關鍵字「${usedKeywords.join('、')}」公開海巡未找到新的 Threads 貼文，再點一次海巡會自動換組關鍵字重搜！`;
   } else if (!rawPosts.length) {
-    notice = `Threads API 查到 ${livePosts.length} 篇貼文，但皆已在海巡佇列中（無重複匯入）。`;
+    notice = `本次搜到 ${livePosts.length} 篇真實 Threads 貼文，但皆已在佇列中；再點一次海巡將自動換組關鍵字！`;
   }
 
   const discovered = [];
@@ -646,9 +868,9 @@ async function patrolThreads({
   }
 
   return {
-    source_mode: 'THREADS_LIVE_API',
+    source_mode: sourceMode,
     notice,
-    keywords_used: activeKeywords,
+    keywords_used: usedKeywords,
     leads: discovered,
   };
 }

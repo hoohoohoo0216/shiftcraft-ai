@@ -1378,19 +1378,20 @@ function bindSandboxSaveBtn() {
 
 // ==================== SHARED ACTIONS & MODALS ====================
 async function triggerThreadsPatrol() {
-  showToast('行銷 Agent 正在透過 Threads API 執行真實海巡…');
+  showToast('行銷 Agent 正在透過 Google Search 公開海巡台灣 Threads 餐飲貼文（約 5～10 秒）…');
   try {
     const res = await api('/api/v1/agents/marketing/patrol', {
       method: 'POST',
       body: JSON.stringify({ limit: 5 }),
     });
     const count = res.leads?.length || 0;
+    const kwText = (res.keywords_used || []).slice(0, 3).join('、');
     if (count > 0) {
-      showToast(`Threads 真實海巡完成！新增 ${count} 篇貼文草稿待審核`);
+      showToast(`真實海巡完成（${kwText}）！新增 ${count} 篇真實 Threads 貼文與台灣口吻草稿`);
     } else if (res.notice) {
       showToast(res.notice);
     } else {
-      showToast('Threads 海巡完成，目前沒有新的符合貼文');
+      showToast('Threads 公開海巡完成，目前沒有新的符合貼文');
     }
     await loadAgentsHub('threads');
   } catch (err) {
