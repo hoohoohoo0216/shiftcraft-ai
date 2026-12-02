@@ -387,8 +387,11 @@ function renderTasksSubtab(el) {
   if (agentsUiState.taskFilters.agent_key) {
     rows = rows.filter((t) => t.agent_key === agentsUiState.taskFilters.agent_key);
   }
-  if (agentsUiState.taskFilters.status) {
-    rows = rows.filter((t) => t.status === agentsUiState.taskFilters.status);
+  const st = agentsUiState.taskFilters.status;
+  if (!st) {
+    rows = rows.filter((t) => !['COMPLETED', 'REJECTED'].includes(t.status));
+  } else if (st !== 'ALL') {
+    rows = rows.filter((t) => t.status === st);
   }
 
   el.innerHTML = `
@@ -401,21 +404,22 @@ function renderTasksSubtab(el) {
           <option value="engineer" ${agentsUiState.taskFilters.agent_key === 'engineer' ? 'selected' : ''}>🛠️ 工程師 Agent</option>
         </select>
         <select id="task-filter-status" class="select select-inline">
-          <option value="">全部狀態</option>
-          <option value="QUEUED" ${agentsUiState.taskFilters.status === 'QUEUED' ? 'selected' : ''}>排隊中</option>
-          <option value="AWAITING_APPROVAL" ${agentsUiState.taskFilters.status === 'AWAITING_APPROVAL' ? 'selected' : ''}>待老闆審核</option>
-          <option value="IN_PROGRESS" ${agentsUiState.taskFilters.status === 'IN_PROGRESS' ? 'selected' : ''}>進行中</option>
-          <option value="COMPLETED" ${agentsUiState.taskFilters.status === 'COMPLETED' ? 'selected' : ''}>已完成</option>
+          <option value="" ${!st ? 'selected' : ''}>待處理任務（自動隱藏已完成）</option>
+          <option value="AWAITING_APPROVAL" ${st === 'AWAITING_APPROVAL' ? 'selected' : ''}>待老闆審核</option>
+          <option value="QUEUED" ${st === 'QUEUED' ? 'selected' : ''}>排隊中</option>
+          <option value="IN_PROGRESS" ${st === 'IN_PROGRESS' ? 'selected' : ''}>進行中</option>
+          <option value="COMPLETED" ${st === 'COMPLETED' ? 'selected' : ''}>已完成（歷史紀錄）</option>
+          <option value="ALL" ${st === 'ALL' ? 'selected' : ''}>顯示全部（含已完成）</option>
         </select>
       </div>
-      <div class="cell-sub">共 ${rows.length} 筆任務 · 所有跨 Agent 交接與執行結果集中掌控</div>
+      <div class="cell-sub">目前顯示 ${rows.length} 筆任務 · Threads 貼文全部審核／略過後會自動結案清除</div>
     </div>
 
     <div>
       ${
         rows.length
           ? rows.map((t) => renderUnifiedTaskCard(t)).join('')
-          : `<div class="panel"><div class="empty-state">目前沒有符合條件的 Agent 任務，點右上角「+ 指派 Agent 任務」開始派工！</div></div>`
+          : `<div class="panel"><div class="empty-state">🎉 目前沒有待處理的 Agent 任務！所有任務都已完成，或點右上角「+ 指派 Agent 任務」派發新工作。</div></div>`
       }
     </div>
   `;
@@ -479,7 +483,8 @@ function renderUnifiedTaskCard(t) {
 
       <div class="toolbar-group">
         ${
-          !['COMPLETED', 'REJECTED'].includes(t.status)
+          !['COMPLETED', 'REJECTED'].includes(t.status) &&
+          !(t.agent_key === 'marketing' && t.task_type === 'THREADS_PATROL' && t.status === 'AWAITING_APPROVAL')
             ? `<button class="btn btn-sm btn-primary" data-run-task="${esc(t.id)}">⚡ 立即執行 Agent</button>`
             : ''
         }
@@ -490,11 +495,11 @@ function renderUnifiedTaskCard(t) {
         }
         ${
           t.agent_key === 'marketing' && t.task_type === 'THREADS_PATROL'
-            ? `<button class="btn btn-sm" data-jump-threads>前往 Threads 審核</button>`
+            ? `<button class="btn btn-sm ${t.status === 'AWAITING_APPROVAL' ? 'btn-primary' : ''}" data-jump-threads>🧵 前往 Threads 審核</button>`
             : ''
         }
         ${
-          t.status === 'AWAITING_APPROVAL'
+          t.status === 'AWAITING_APPROVAL' && !(t.agent_key === 'marketing' && t.task_type === 'THREADS_PATROL')
             ? `<button class="btn btn-sm" data-set-task-status="${esc(t.id)}" data-next-status="APPROVED">✅ 核准</button>`
             : ''
         }
@@ -516,8 +521,9 @@ function bindTaskActionEvents(container) {
       btn.disabled = true;
       btn.textContent = 'Agent 執行中…';
       try {
-        await api(`/api/v1/agent-tasks/${encodeURIComponent(id)}/run`, { method: 'POST' });
-        showToast('Agent 已完成任務執行並產出結果！');
+        const res = await api(`/api/v1/agent-tasks/${encodeURIComponent(id)}/run`, { method: 'POST' });
+        const summary = res?.task?.output_payload?.summary || res?.analysis?.root_cause || '';
+        showToast(summary ? `Agent 執行完成：${summary.slice(0, 60)}` : 'Agent 已完成任務執行並產出結果！');
         await loadAgentsHub();
       } catch (err) {
         showToast(err.message);

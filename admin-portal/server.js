@@ -1296,6 +1296,37 @@ app.post('/api/v1/agents/marketing/leads/:id/regenerate', async (req, res) => {
   }
 });
 
+async function syncMarketingPatrolTasks() {
+  try {
+    const [tasks, leads] = await Promise.all([
+      store.listAgentTasks({ agent_key: 'marketing', limit: 100 }),
+      store.listMarketingLeads({ limit: 500 }),
+    ]);
+    const leadStatusById = new Map(leads.map((l) => [l.id, l.status]));
+    const anyPendingLead = leads.some((l) => l.status === 'PENDING_REVIEW');
+
+    for (const t of tasks) {
+      if (t.task_type !== 'THREADS_PATROL') continue;
+      if (['COMPLETED', 'REJECTED'].includes(t.status)) continue;
+      const leadIds = Array.isArray(t.output_payload?.lead_ids) ? t.output_payload.lead_ids : [];
+      const hasPending = leadIds.length
+        ? leadIds.some((id) => leadStatusById.get(id) === 'PENDING_REVIEW')
+        : anyPendingLead;
+      if (!hasPending) {
+        await store.updateAgentTask(t.id, {
+          status: 'COMPLETED',
+          output_payload: {
+            ...(t.output_payload || {}),
+            summary: '所有海巡貼文皆已審核處理完畢，任務已自動結案。',
+          },
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('[syncMarketingPatrolTasks] warning:', err.message);
+  }
+}
+
 app.patch('/api/v1/agents/marketing/leads/:id', async (req, res) => {
   try {
     const lead = await store.getMarketingLead(req.params.id);
@@ -1326,6 +1357,10 @@ app.patch('/api/v1/agents/marketing/leads/:id', async (req, res) => {
         note: body.training_note || `來自 Threads 海巡審核微調（痛點：${updated.detected_pain_point}）`,
       });
       savedExample = exRes.example;
+    }
+
+    if (body.status) {
+      await syncMarketingPatrolTasks();
     }
 
     res.json({ lead: updated, saved_example: savedExample });
@@ -1368,6 +1403,8 @@ app.post('/api/v1/agents/marketing/leads/:id/publish', async (req, res) => {
       summary: `已${pubRes.live_published ? '透過 Threads API 發布' : '核准並標記發布'}對 ${updated.author_handle} 的台灣口吻留言`,
       payload: { lead_id: updated.id, mode: pubRes.mode, live_published: pubRes.live_published },
     });
+
+    await syncMarketingPatrolTasks();
 
     res.json({ lead: updated, publish: pubRes });
   } catch (err) {
@@ -1578,6 +1615,7 @@ app.post('/api/v1/integrations/threads/post', async (req, res) => {
 // ==================== UNIFIED AGENT TASKS & HANDOFF ====================
 app.get('/api/v1/agent-tasks', async (req, res) => {
   try {
+    await syncMarketingPatrolTasks();
     const tasks = await store.listAgentTasks({
       agent_key: req.query.agent_key || '',
       status: req.query.status || '',
