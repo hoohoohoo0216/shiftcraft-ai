@@ -631,10 +631,11 @@ async function searchThreadsViaGeminiSearch({ keywords, limit = 5 }) {
   const picked = pool.slice(0, 3);
   const searchQueryHint = picked.map((k) => `"${k}"`).join(' OR ');
 
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-    model
-  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const preferredModel = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+  const modelCandidates = [
+    preferredModel,
+    ...['gemini-3.5-flash-lite', 'gemini-3-flash', 'gemini-2.5-flash'].filter((m) => m !== preferredModel),
+  ];
 
   const prompt = `請使用 Google Search 工具搜尋台灣 Threads（site:threads.net 或 site:threads.com）上「真實存在」的公開貼文，主題關於台灣餐飲業老闆、店長或員工討論：${searchQueryHint}（例如排班、班表、算薪水、加班費、打卡、工讀生管理、餐飲缺工、開分店等真實痛點）。
 
@@ -651,25 +652,40 @@ async function searchThreadsViaGeminiSearch({ keywords, limit = 5 }) {
   }
 ]`;
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      tools: [{ google_search: {} }],
-      generationConfig: { temperature: 0.2 },
-    }),
-  });
+  let data = null;
+  let lastErr = null;
+  for (const model of modelCandidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        tools: [{ google_search: {} }],
+        generationConfig: { temperature: 0.2 },
+      }),
+    });
 
-  if (!resp.ok) {
+    if (resp.ok) {
+      data = await resp.json();
+      break;
+    }
+
     const errText = await resp.text().catch(() => '');
-    throw Object.assign(
+    lastErr = Object.assign(
       new Error(`Gemini Google Search 公開海巡失敗 (${resp.status})：${errText.slice(0, 220)}`),
       { status: 502 }
     );
+    if (resp.status === 404) {
+      console.warn(`[Gemini Threads Search] Model ${model} returned 404, trying fallback...`);
+      continue;
+    }
+    throw lastErr;
   }
 
-  const data = await resp.json();
+  if (!data) throw lastErr || Object.assign(new Error('Gemini Google Search 公開海巡失敗'), { status: 502 });
   const cand = data?.candidates?.[0] || {};
   const rawText = (cand?.content?.parts || []).map((p) => p.text || '').join('\n').trim();
   const rawChunks = cand?.groundingMetadata?.groundingChunks || [];

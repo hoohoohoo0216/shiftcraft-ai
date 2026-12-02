@@ -59,27 +59,47 @@ function buildFallbackReply(question, account, classification) {
   return kb[cat] || kb.OTHER;
 }
 
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash', 'gemini-2.5-flash'];
+
 async function callGemini(prompt, systemInstruction, { temperature = 0.3 } = {}) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
-  const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-  const resp = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      system_instruction: { parts: [{ text: systemInstruction }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature },
-    }),
-  });
-  if (!resp.ok) {
+  const preferred = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
+  const candidates = [preferred, ...GEMINI_FALLBACK_MODELS.filter((m) => m !== preferred)];
+  let lastErr = null;
+
+  for (const model of candidates) {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: systemInstruction }] },
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature },
+      }),
+    });
+
+    if (resp.ok) {
+      const data = await resp.json();
+      return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+    }
+
     const errText = await resp.text().catch(() => '');
-    throw new Error(`Gemini API 錯誤 (${resp.status}): ${errText.slice(0, 200)}`);
+    lastErr = new Error(`Gemini API 錯誤 (${resp.status}): ${errText.slice(0, 200)}`);
+    if (resp.status === 404) {
+      console.warn(`[Gemini] Model ${model} returned 404, trying fallback...`);
+      continue;
+    }
+    throw lastErr;
   }
-  const data = await resp.json();
-  return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+
+  throw lastErr || new Error('Gemini API 呼叫失敗');
 }
 
 async function answerCustomerQuestion({ question, history = [], account = null, agentConfig = null }) {
