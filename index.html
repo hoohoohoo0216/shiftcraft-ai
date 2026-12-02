@@ -2255,27 +2255,40 @@
       });
     }
 
+    function getEmployeePreferredLang(emp) {
+      if (!emp) return 'zh-TW';
+      if (emp.preferredLang && ['zh-TW', 'en', 'ja'].includes(emp.preferredLang)) return emp.preferredLang;
+      if (emp.nationalityType === 'FOREIGN') {
+        if (/日本|japan/i.test(String(emp.nationality || ''))) return 'ja';
+        return 'en';
+      }
+      return 'zh-TW';
+    }
+
     function notifyEmployeeOfDecision(opts) {
       const emp = opts.emp;
       if (!emp || !emp.lineUserId) return Promise.resolve({ ok: false, code: 'NO_RECIPIENTS' });
+      const empLang = getEmployeePreferredLang(emp);
+      const t = (s) => (typeof translateText === 'function' ? translateText(s, empLang) : s);
       const storeName = (App.storeSettings && App.storeSettings.name) || '門市';
       const approved = opts.decision === 'APPROVED';
       const statusText = approved ? '已核准' : '未核准';
       const lines = [];
-      if (opts.date) lines.push(`日期：${opts.date}`);
-      if (opts.summary) lines.push(`內容：${opts.summary}`);
-      if (opts.signedBy) lines.push(`簽核人：${opts.signedBy}`);
-      if (opts.managerNote) lines.push(`備註：${opts.managerNote}`);
+      if (opts.date) lines.push(t(`日期：${opts.date}`));
+      if (opts.summary) lines.push(t(`內容：${opts.summary}`));
+      if (opts.signedBy) lines.push(t(`簽核人：${opts.signedBy}`));
+      if (opts.managerNote) lines.push(t(`備註：${opts.managerNote}`));
+      const kindLabel = opts.kindLabel || '申請';
       return sendLinePushNotification({
         to: [emp.lineUserId],
-        headerTitle: `${approved ? '✅' : '❌'} ${opts.kindLabel || '申請'}${statusText}`,
+        headerTitle: t(`${approved ? '✅' : '❌'} ${kindLabel}${statusText}`),
         headerColor: approved ? '#06C755' : '#E11D48',
-        storeName,
-        headline: `您的${opts.kindLabel || '申請'}${statusText}`,
+        storeName: t(storeName),
+        headline: t(`您的${kindLabel}${statusText}`),
         lines,
-        buttonLabel: '查看審核結果',
+        buttonLabel: t('查看審核結果'),
         buttonUrl: getStoreLiffDeepLink({ tab: opts.tab || 'LIFF_LEAVE', phoneTab: opts.phoneTab || 'MY_RECORDS' }),
-        altText: `【${storeName}】您的${opts.kindLabel || '申請'}（${opts.date || ''}）${statusText}`,
+        altText: t(`【${storeName}】您的${kindLabel}（${opts.date || ''}）${statusText}`),
       });
     }
 
@@ -2343,6 +2356,7 @@
             saveLineBindingToCloud(prof.userId, bId, sId, matched.id, matched.name);
           }
         }
+        if (typeof applyAutoLanguageIfNeeded === 'function') applyAutoLanguageIfNeeded(matched);
       }
       return matched || null;
     }
@@ -2561,6 +2575,7 @@
         App.lineLiff.ready = true;
         App.lineLiff.inClient = liff.isInClient();
         App.lineLiff.loggedIn = liff.isLoggedIn();
+        if (typeof applyAutoLanguageIfNeeded === 'function') applyAutoLanguageIfNeeded(null);
         const urlParams = new URLSearchParams(window.location.search);
         const forceLiffView = urlParams.get('liff') === '1';
         const urlBrand = urlParams.get('brand');
@@ -9769,13 +9784,23 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       const mode = (rawMode === 'SCHED' && !lineCanSched) || (rawMode === 'LEAVE' && !lineCanLeave) ? 'ATT' : rawMode;
       const empId = mode === 'ATT' ? App.attendance.liffEmpId : mode === 'LEAVE' ? App.liff.empId : mode === 'PAYROLL' ? App.payroll.liffEmpId : App.sched.liffEmpId;
       const emp = App.employees.find(e => e.id === empId) || App.employees[0];
+      const liffLangPills = `
+        <div class="inline-flex items-center rounded-md bg-black/20 p-0.5 text-[10px] font-bold shrink-0" data-no-i18n="1">
+          <button type="button" onclick="setAppLang('zh-TW')" class="px-1.5 py-0.5 rounded transition cursor-pointer ${App.lang==='zh-TW'?'bg-white text-[#059643] shadow-xs':'text-white/85 hover:text-white'}">繁中</button>
+          <button type="button" onclick="setAppLang('en')" class="px-1.5 py-0.5 rounded transition cursor-pointer ${App.lang==='en'?'bg-white text-[#059643] shadow-xs':'text-white/85 hover:text-white'}">EN</button>
+          <button type="button" onclick="setAppLang('ja')" class="px-1.5 py-0.5 rounded transition cursor-pointer ${App.lang==='ja'?'bg-white text-[#059643] shadow-xs':'text-white/85 hover:text-white'}">日</button>
+        </div>
+      `;
       if (!emp) {
         return `
           <div class="no-print fixed inset-0 bg-slate-900/30 z-40 flex justify-end" onclick="App.liffDrawerOpen=false;render()">
             <aside class="w-full max-w-[380px] border-l border-slate-200 bg-[#F4F5F7] h-full shadow-2xl flex flex-col" onclick="event.stopPropagation()">
-              <div class="bg-[#06C755] text-white p-4 flex items-center justify-between text-xs font-bold">
+              <div class="bg-[#06C755] text-white p-4 flex items-center justify-between gap-2 text-xs font-bold">
                 <span>LINE LIFF 員工端</span>
-                <button onclick="closeLiffWindowOrDrawer()" class="px-2 py-0.5 rounded bg-black/20 hover:bg-black/30 cursor-pointer">關閉</button>
+                <div class="flex items-center gap-1.5">
+                  ${liffLangPills}
+                  <button onclick="closeLiffWindowOrDrawer()" class="px-2 py-0.5 rounded bg-black/20 hover:bg-black/30 cursor-pointer">關閉</button>
+                </div>
               </div>
               <div class="p-6 text-center space-y-3 my-auto">
                 <div class="text-3xl">👥</div>
@@ -9807,7 +9832,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         return `
           <div class="no-print fixed inset-0 bg-slate-900/30 z-40 flex justify-end" onclick="${isInLineApp ? '' : 'App.liffDrawerOpen=false;render()'}">
             <aside class="w-full ${isInLineApp ? 'max-w-none' : 'max-w-[380px] border-l border-slate-200'} bg-[#F4F5F7] h-full shadow-2xl flex flex-col" onclick="event.stopPropagation()">
-              <div class="bg-[#06C755] text-white p-4">
+              <div class="bg-[#06C755] text-white p-4 space-y-2">
                 <div class="flex justify-between items-center text-xs gap-2">
                   <div class="flex items-center gap-2 min-w-0">
                     ${lineProf.pictureUrl ? `<img src="${lineProf.pictureUrl}" class="w-8 h-8 rounded-full border border-white/60 shrink-0 object-cover" />` : ''}
@@ -9817,8 +9842,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                     </div>
                   </div>
                   <div class="flex items-center gap-1.5 shrink-0">
-                    <button type="button" onclick="openLineOfficialAccountGuide()" class="px-2.5 py-1 rounded bg-white text-[#059643] hover:bg-emerald-50 cursor-pointer font-bold">➕ 官方帳號</button>
-                    <button onclick="closeLiffWindowOrDrawer()" class="px-2.5 py-1 rounded bg-black/20 hover:bg-black/30 cursor-pointer font-bold shrink-0">關閉</button>
+                    ${liffLangPills}
+                    <button onclick="closeLiffWindowOrDrawer()" class="px-2 py-1 rounded bg-black/20 hover:bg-black/30 cursor-pointer font-bold shrink-0">關閉</button>
                   </div>
                 </div>
               </div>
@@ -9887,15 +9912,16 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         <div class="no-print fixed inset-0 bg-slate-900/30 z-40 flex justify-end" onclick="${isInLineApp ? '' : 'App.liffDrawerOpen=false;render()'}">
           <aside class="w-full ${isInLineApp ? 'max-w-none' : 'max-w-[380px] border-l border-slate-200'} bg-[#F4F5F7] h-full shadow-2xl flex flex-col" onclick="event.stopPropagation()">
             <div class="bg-[#06C755] text-white p-4 space-y-2.5">
-              <div class="flex justify-between items-center text-xs gap-2">
+              <div class="flex justify-between items-center text-xs gap-1.5">
                 <div class="flex items-center gap-2 min-w-0">
                   ${lineProf && lineProf.pictureUrl ? `<img src="${lineProf.pictureUrl}" class="w-7 h-7 rounded-full border border-white/60 shrink-0 object-cover" />` : ''}
                   <div class="min-w-0">
                     <div class="font-bold truncate">${lineProf ? `${lineProf.displayName} · 班匠 LINE` : (isMgr ? 'LINE 店長簽核' : 'LINE 員工端')}</div>
-                    ${lineProf ? `<div class="text-[10px] text-white/85">${App.cloud.status === 'SYNCED' ? '🟢 雲端同步中' : 'LINE LIFF 已連線'} · ${App.storeSettings.name}</div>` : ''}
+                    ${lineProf ? `<div class="text-[10px] text-white/85 truncate">${App.cloud.status === 'SYNCED' ? '🟢 雲端同步中' : 'LINE LIFF 已連線'} · ${App.storeSettings.name}</div>` : ''}
                   </div>
                 </div>
-                <div class="flex items-center gap-1.5 shrink-0">
+                <div class="flex items-center gap-1 shrink-0">
+                  ${liffLangPills}
                   <button type="button" onclick="openLineOfficialAccountGuide()" class="px-2 py-0.5 rounded bg-white text-[#059643] hover:bg-emerald-50 cursor-pointer font-bold">${App.lineLiff && App.lineLiff.isFriend === true ? '💬 官方帳號' : '➕ 加入官方帳號'}</button>
                   ${isInLineApp && hasBackendAccess ? `<button onclick="App.liffDrawerOpen=false;render()" class="px-2 py-0.5 rounded bg-black/20 hover:bg-black/30 cursor-pointer font-bold">後台版</button>` : ''}
                   <button onclick="closeLiffWindowOrDrawer()" class="px-2 py-0.5 rounded bg-black/20 hover:bg-black/30 cursor-pointer font-bold">關閉</button>
@@ -12570,6 +12596,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       '廚房': { en: 'Kitchen', ja: '厨房' },
       '備料': { en: 'Prep', ja: '仕込み' },
       '店長線上簽核中心（請假單 / 調班單 / 加班單）': { en: 'Manager Approval Center (Leave / Swaps / Overtime)', ja: '店長オンライン承認センター（休暇・交代・残業）' },
+      '查看審核結果': { en: 'View Review Result', ja: '承認結果を確認' },
     };
 
     const I18N_PATTERNS = [
@@ -12905,6 +12932,10 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       [/^⚠️ 尚欠補假 (\d+) 日（已補 (\d+)\/(\d+)）$/, { en: '⚠️ $1 Comp Day(s) Owed ($2/$3 taken)', ja: '⚠️ 振休残 $1日（取得済 $2/$3）' }],
       [/^📅 (.+?)・須補假$/, { en: '📅 $1 · Comp Day Req.', ja: '📅 $1・振休必須' }],
       [/^已立加班單 \(([\d.]+)h\)$/, { en: 'OT Filed ($1h)', ja: '残業申請済 ($1h)' }],
+      [/^日期：(.+)$/, { en: 'Date: $1', ja: '日付：$1' }],
+      [/^內容：(.+)$/, { en: 'Details: $1', ja: '内容：$1' }],
+      [/^您的(.+?)(已核准|未核准)$/, { en: 'Your $1 was $2', ja: 'ご申請の$1が$2されました' }],
+      [/^【(.+?)】您的(.+?)（(.*?)）(已核准|未核准)$/, { en: '[$1] Your $2 ($3) was $4', ja: '【$1】ご申請の$2（$3）が$4されました' }],
       [/^(\d{2}-\d{2}) (.+)$/, { en: '$1 $2', ja: '$1 $2' }],
     ];
 
@@ -13175,8 +13206,59 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       } catch (e) {}
     }
 
+    const EXPLICIT_LANG_KEY = 'shiftcraft_lang_explicit_v1';
+
+    function detectAutoAppLang(boundEmp) {
+      try {
+        const qLang = new URLSearchParams(window.location.search).get('lang');
+        if (qLang && ['zh-TW', 'en', 'ja'].includes(qLang)) return qLang;
+      } catch (e) {}
+      try {
+        const savedExplicit = localStorage.getItem(EXPLICIT_LANG_KEY);
+        if (savedExplicit && ['zh-TW', 'en', 'ja'].includes(savedExplicit)) return savedExplicit;
+      } catch (e) {}
+      if (boundEmp && boundEmp.preferredLang && ['zh-TW', 'en', 'ja'].includes(boundEmp.preferredLang)) {
+        return boundEmp.preferredLang;
+      }
+      // 檢查 LINE App 語系與手機／瀏覽器系統語系
+      let rawLocale = '';
+      try {
+        if (typeof liff !== 'undefined' && typeof liff.getLanguage === 'function') {
+          rawLocale = String(liff.getLanguage() || '').trim();
+        }
+      } catch (e) {}
+      if (!rawLocale && typeof navigator !== 'undefined') {
+        rawLocale = String(navigator.language || (navigator.languages && navigator.languages[0]) || '').trim();
+      }
+      const lc = rawLocale.toLowerCase();
+      if (lc.startsWith('ja')) return 'ja';
+      if (lc && !lc.startsWith('zh')) return 'en';
+      // 若手機語系為中文但已綁定外籍員工檔案：日籍自動切日文，其他外籍自動切英文（隨時可於上方一鍵切回繁中）
+      if (boundEmp && boundEmp.nationalityType === 'FOREIGN') {
+        return /日本|japan/i.test(String(boundEmp.nationality || '')) ? 'ja' : 'en';
+      }
+      return null;
+    }
+
+    function applyAutoLanguageIfNeeded(boundEmp) {
+      const detected = detectAutoAppLang(boundEmp);
+      if (detected && detected !== App.lang) {
+        App.lang = detected;
+        return true;
+      }
+      return false;
+    }
+
     function setAppLang(lang) {
       App.lang = ['zh-TW', 'en', 'ja'].includes(lang) ? lang : 'zh-TW';
+      try { localStorage.setItem(EXPLICIT_LANG_KEY, App.lang); } catch (e) {}
+      try {
+        const prof = App.lineLiff && App.lineLiff.profile;
+        if (prof && prof.userId) {
+          const boundEmp = App.employees.find(e => e.lineUserId === prof.userId && !isEmployeeResigned(e));
+          if (boundEmp) boundEmp.preferredLang = App.lang;
+        }
+      } catch (e) {}
       render();
     }
 
@@ -13229,17 +13311,46 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
     };
 
     restoreAuthSession();
+    applyAutoLanguageIfNeeded(null);
     initIdleAutoLogoutGuard();
     render();
     initRealLineLiff();
     initCloudSync(false);
   </script>
 
-  <!-- ShiftCraft AI 客戶端浮動 AI 客服機器人（自動歸檔至管理系統客戶專屬問題檔案） -->
+  <!-- ShiftCraft AI 客戶端浮動 AI 客服機器人（可上下拖移、按 × 關閉隱藏，避免遮擋右下角欄位） -->
   <style>
+    #sc-ai-bot-wrap {
+      position: fixed; right: 16px; bottom: 84px; z-index: 9990;
+      display: inline-flex; align-items: center; justify-content: center;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+    }
+    @media (min-width: 768px) {
+      #sc-ai-bot-wrap { right: 22px; bottom: 22px; }
+    }
+    #sc-ai-bot-wrap.is-dismissed { display: none !important; }
+    #sc-ai-bot-wrap.is-dragging #sc-ai-bot-fab {
+      transform: scale(1.06);
+      cursor: grabbing;
+      transition: none;
+    }
+    #sc-ai-bot-wrap.is-dragging .sc-fab-tip { opacity: 0 !important; }
+    #sc-ai-bot-dismiss {
+      position: absolute; top: -6px; right: -6px; z-index: 2;
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 1.5px solid #ffffff;
+      background: #334155; color: #ffffff;
+      font-size: 12px; font-weight: 700; line-height: 1;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
+      cursor: pointer; padding: 0;
+      transition: background 140ms ease, transform 140ms ease;
+    }
+    #sc-ai-bot-dismiss:hover { background: #0f172a; transform: scale(1.08); }
+    #sc-ai-bot-dismiss:active { transform: scale(0.92); }
     #sc-ai-bot-fab {
-      position: fixed; right: 22px; bottom: 22px; z-index: 9990;
-      width: 54px; height: 54px; border-radius: 50%;
+      position: relative;
+      width: 52px; height: 52px; border-radius: 50%;
       border: 1px solid rgba(255, 255, 255, 0.22);
       background: linear-gradient(145deg, #134e4a 0%, #0f766e 55%, #0d9488 100%);
       color: #ffffff;
@@ -13249,7 +13360,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         0 0 0 3px rgba(255, 255, 255, 0.92),
         0 10px 26px rgba(15, 118, 110, 0.32),
         0 3px 8px rgba(15, 23, 42, 0.14);
-      cursor: pointer;
+      cursor: grab;
+      touch-action: none;
       transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease, filter 180ms ease;
     }
     #sc-ai-bot-fab:hover {
@@ -13277,7 +13389,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
     #sc-ai-bot-fab.is-open .sc-icon-close { display: block; }
 
     #sc-ai-bot-drawer {
-      position: fixed; right: 22px; bottom: 88px; z-index: 9991;
+      position: fixed; right: 16px; bottom: 88px; z-index: 9991;
       width: 368px; max-width: calc(100vw - 24px); height: 520px; max-height: calc(100vh - 114px);
       background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px;
       box-shadow: 0 20px 50px rgba(15, 23, 42, 0.16), 0 4px 12px rgba(15, 23, 42, 0.06);
@@ -13286,6 +13398,9 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       transform-origin: bottom right;
       transition: opacity 180ms ease, transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans TC', sans-serif;
+    }
+    @media (min-width: 768px) {
+      #sc-ai-bot-drawer { right: 22px; }
     }
     #sc-ai-bot-drawer.open { opacity: 1; pointer-events: auto; transform: translateY(0) scale(1); }
     .sc-bot-head {
@@ -13342,27 +13457,30 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       transition: background 140ms ease;
     }
     .sc-bot-send:hover { background: #115e59; }
-    @media print { #sc-ai-bot-fab, #sc-ai-bot-drawer { display: none !important; } }
+    @media print { #sc-ai-bot-wrap, #sc-ai-bot-fab, #sc-ai-bot-drawer { display: none !important; } }
   </style>
-  <button id="sc-ai-bot-fab" class="no-print" type="button" aria-label="開啟線上 AI 客服">
-    <span id="sc-fab-tip" class="sc-fab-tip">線上 AI 客服</span>
-    <svg class="sc-icon-chat" width="26" height="26" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-      <!-- 客服耳麥外弧 -->
-      <path d="M5.5 14.5v-1a8.5 8.5 0 0 1 17 0v1"/>
-      <!-- 左右耳罩 -->
-      <rect x="3.5" y="13.5" width="3.6" height="6.2" rx="1.8" fill="rgba(255,255,255,0.16)"/>
-      <rect x="20.9" y="13.5" width="3.6" height="6.2" rx="1.8" fill="rgba(255,255,255,0.16)"/>
-      <!-- 麥克風延伸桿與收音頭 -->
-      <path d="M22.7 19.7v1.1a3.2 3.2 0 0 1-3.2 3.2H16"/>
-      <rect x="12.6" y="22.7" width="3.4" height="2.4" rx="1.2" fill="currentColor" stroke="none"/>
-      <!-- 中央 AI 星芒與對話細節線條 -->
-      <path d="M14 9.6l.95 2.45L17.4 13l-2.45.95L14 16.4l-.95-2.45L10.6 13l2.45-.95L14 9.6z" fill="rgba(255,255,255,0.22)" stroke-width="1.4"/>
-      <path d="M10.5 18.6h7" stroke-width="1.5" opacity="0.85"/>
-    </svg>
-    <svg class="sc-icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-    </svg>
-  </button>
+  <div id="sc-ai-bot-wrap" class="no-print">
+    <button id="sc-ai-bot-dismiss" type="button" aria-label="隱藏 AI 客服" title="關閉隱藏">×</button>
+    <button id="sc-ai-bot-fab" type="button" aria-label="開啟線上 AI 客服">
+      <span id="sc-fab-tip" class="sc-fab-tip">線上 AI 客服（可上下拖移）</span>
+      <svg class="sc-icon-chat" width="25" height="25" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+        <!-- 客服耳麥外弧 -->
+        <path d="M5.5 14.5v-1a8.5 8.5 0 0 1 17 0v1"/>
+        <!-- 左右耳罩 -->
+        <rect x="3.5" y="13.5" width="3.6" height="6.2" rx="1.8" fill="rgba(255,255,255,0.16)"/>
+        <rect x="20.9" y="13.5" width="3.6" height="6.2" rx="1.8" fill="rgba(255,255,255,0.16)"/>
+        <!-- 麥克風延伸桿與收音頭 -->
+        <path d="M22.7 19.7v1.1a3.2 3.2 0 0 1-3.2 3.2H16"/>
+        <rect x="12.6" y="22.7" width="3.4" height="2.4" rx="1.2" fill="currentColor" stroke="none"/>
+        <!-- 中央 AI 星芒與對話細節線條 -->
+        <path d="M14 9.6l.95 2.45L17.4 13l-2.45.95L14 16.4l-.95-2.45L10.6 13l2.45-.95L14 9.6z" fill="rgba(255,255,255,0.22)" stroke-width="1.4"/>
+        <path d="M10.5 18.6h7" stroke-width="1.5" opacity="0.85"/>
+      </svg>
+      <svg class="sc-icon-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
   <div id="sc-ai-bot-drawer" class="no-print" role="dialog" aria-label="ShiftCraft AI Support">
     <div class="sc-bot-head">
       <div class="sc-bot-brand">
@@ -13412,7 +13530,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
 
       const BOT_I18N = {
         'zh-TW': {
-          tip: '線上 AI 客服',
+          tip: '線上 AI 客服（可上下拖移）',
+          dismiss: '關閉隱藏 AI 客服',
           title: '班匠線上 AI 客服',
           sub: '即時解答 · 問題自動歸檔追蹤',
           greeting: '您好，請問在排班、LINE 打卡、薪資報表或方案設定上需要什麼協助？您的提問會同步歸檔，方便客服團隊持續追蹤。',
@@ -13426,7 +13545,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           ],
         },
         en: {
-          tip: 'AI Support',
+          tip: 'AI Support (Drag up/down)',
+          dismiss: 'Hide AI Support',
           title: 'ShiftCraft AI Support',
           sub: 'Instant help · Auto-archived for tracking',
           greeting: 'Hi! How can I help with scheduling, LINE clock-in, payroll exports, or your plan? Your questions are automatically logged for continuous follow-up.',
@@ -13440,7 +13560,8 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
           ],
         },
         ja: {
-          tip: 'オンライン AI サポート',
+          tip: 'AI サポート（上下ドラッグ可）',
+          dismiss: 'AIサポートを非表示',
           title: 'ShiftCraft AI サポート',
           sub: '即時回答・お問い合わせ自動記録',
           greeting: 'こんにちは！シフト作成、LINE打刻、給与出力、プラン変更など何でもご質問ください。会話内容は自動的に記録されます。',
@@ -13468,6 +13589,11 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         const t = BOT_I18N[lang];
         tipEl.textContent = t.tip;
         fab.setAttribute('aria-label', t.tip);
+        const dBtn = document.getElementById('sc-ai-bot-dismiss');
+        if (dBtn && t.dismiss) {
+          dBtn.setAttribute('aria-label', t.dismiss);
+          dBtn.setAttribute('title', t.dismiss);
+        }
         titleEl.textContent = t.title;
         subEl.textContent = t.sub;
         if (greetingEl) greetingEl.textContent = t.greeting;
@@ -13591,7 +13717,118 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         fab.classList.toggle('is-open', open);
       }
 
-      fab.onclick = () => setDrawerOpen(!drawer.classList.contains('open'));
+      // 支援按 × 關閉隱藏（不遮擋 LINE／後台右下角欄位）與上下拖移定位
+      const wrap = document.getElementById('sc-ai-bot-wrap');
+      const dismissBtn = document.getElementById('sc-ai-bot-dismiss');
+      const BOT_POS_KEY = 'shiftcraft_ai_bot_bottom_v1';
+      const BOT_DISMISS_KEY = 'shiftcraft_ai_bot_dismissed_v1';
+
+      function clampBotBottom(val) {
+        const minB = 16;
+        const maxB = Math.max(minB, (window.innerHeight || 720) - 128);
+        return Math.max(minB, Math.min(maxB, Math.round(val)));
+      }
+
+      function applyBotBottom(val, persist) {
+        if (!wrap) return;
+        const b = clampBotBottom(val);
+        wrap.style.bottom = b + 'px';
+        if (persist) {
+          try { localStorage.setItem(BOT_POS_KEY, String(b)); } catch (e) {}
+        }
+      }
+
+      try {
+        if (sessionStorage.getItem(BOT_DISMISS_KEY) === '1' && wrap) {
+          wrap.classList.add('is-dismissed');
+        }
+        const savedBottom = Number(localStorage.getItem(BOT_POS_KEY));
+        if (Number.isFinite(savedBottom) && savedBottom > 0) {
+          applyBotBottom(savedBottom, false);
+        }
+      } catch (e) {}
+
+      window.addEventListener('resize', () => {
+        if (!wrap) return;
+        const cur = parseFloat(window.getComputedStyle(wrap).bottom);
+        if (Number.isFinite(cur)) applyBotBottom(cur, false);
+      });
+
+      if (dismissBtn && wrap) {
+        const dismissHandler = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setDrawerOpen(false);
+          wrap.classList.add('is-dismissed');
+          try { sessionStorage.setItem(BOT_DISMISS_KEY, '1'); } catch (err) {}
+        };
+        dismissBtn.addEventListener('click', dismissHandler);
+        dismissBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+      }
+
+      let dragActive = false;
+      let didDrag = false;
+      let dragStartY = 0;
+      let dragStartBottom = 84;
+
+      function startDrag(clientY) {
+        if (!wrap) return;
+        dragActive = true;
+        didDrag = false;
+        dragStartY = clientY;
+        const curB = parseFloat(window.getComputedStyle(wrap).bottom);
+        dragStartBottom = Number.isFinite(curB) ? curB : 84;
+      }
+
+      function moveDrag(clientY, ev) {
+        if (!dragActive || !wrap) return;
+        const dy = dragStartY - clientY; // 向上拖 clientY 變小 → bottom 變大
+        if (!didDrag && Math.abs(dy) > 6) {
+          didDrag = true;
+          wrap.classList.add('is-dragging');
+        }
+        if (didDrag) {
+          if (ev && ev.cancelable) ev.preventDefault();
+          applyBotBottom(dragStartBottom + dy, false);
+        }
+      }
+
+      function endDrag() {
+        if (!dragActive || !wrap) return;
+        dragActive = false;
+        wrap.classList.remove('is-dragging');
+        if (didDrag) {
+          const curB = parseFloat(window.getComputedStyle(wrap).bottom);
+          if (Number.isFinite(curB)) applyBotBottom(curB, true);
+        }
+      }
+
+      fab.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        startDrag(e.clientY);
+      });
+      window.addEventListener('mousemove', (e) => moveDrag(e.clientY, e));
+      window.addEventListener('mouseup', () => endDrag());
+
+      fab.addEventListener('touchstart', (e) => {
+        if (!e.touches || !e.touches.length) return;
+        startDrag(e.touches[0].clientY);
+      }, { passive: true });
+      window.addEventListener('touchmove', (e) => {
+        if (!dragActive || !e.touches || !e.touches.length) return;
+        moveDrag(e.touches[0].clientY, e);
+      }, { passive: false });
+      window.addEventListener('touchend', () => endDrag());
+      window.addEventListener('touchcancel', () => endDrag());
+
+      fab.onclick = (e) => {
+        if (didDrag) {
+          didDrag = false;
+          e.preventDefault();
+          return;
+        }
+        setDrawerOpen(!drawer.classList.contains('open'));
+      };
       closeBtn.onclick = () => setDrawerOpen(false);
       form.onsubmit = (e) => { e.preventDefault(); sendQuestion(input.value); };
 
