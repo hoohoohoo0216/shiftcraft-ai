@@ -1147,12 +1147,14 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       : typeof body.keywords === 'string' && body.keywords.trim()
       ? body.keywords.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean)
       : undefined;
-    const limit = Math.min(10, Math.max(1, Number(body.limit || 5)));
+    const limit = Math.min(20, Math.max(1, Number(body.limit || 10)));
+    const timeRange = body.time_range !== undefined ? String(body.time_range) : 'qdr:w';
 
     const patrolRes = await patrolThreads({
       agentConfig: marketingCfg,
       keywords,
       limit,
+      timeRange,
       existingExternalIds: existingIds,
     });
 
@@ -1165,7 +1167,9 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
     const modeLabel =
       patrolRes.source_mode === 'THREADS_LIVE_API'
         ? 'Meta Threads API'
-        : 'Google Search 公開海巡';
+        : patrolRes.source_mode === 'SERPER_GOOGLE_SEARCH'
+        ? `Serper Google 搜尋（${patrolRes.time_range_label}）`
+        : '公開搜尋';
 
     const task = await store.createAgentTask({
       agent_key: 'marketing',
@@ -1175,7 +1179,7 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       priority: 'MEDIUM',
       status: savedLeads.length ? 'AWAITING_APPROVAL' : 'COMPLETED',
       source_type: 'MANUAL',
-      input_payload: { keywords: patrolRes.keywords_used, limit },
+      input_payload: { keywords: patrolRes.keywords_used, limit, time_range: patrolRes.time_range },
       output_payload: {
         source_mode: patrolRes.source_mode,
         discovered_count: savedLeads.length,
@@ -1191,11 +1195,12 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       action: 'marketing.threads.patrol',
       target: task.id,
       summary: `行銷 Agent 完成 Threads 真實海巡（${modeLabel}），新增 ${savedLeads.length} 篇餐飲痛點貼文並產出台灣口吻草稿`,
-      payload: { source_mode: patrolRes.source_mode, count: savedLeads.length, keywords: patrolRes.keywords_used },
+      payload: { source_mode: patrolRes.source_mode, count: savedLeads.length, keywords: patrolRes.keywords_used, time_range: patrolRes.time_range },
     });
 
     res.status(201).json({
       source_mode: patrolRes.source_mode,
+      time_range_label: patrolRes.time_range_label,
       keywords_used: patrolRes.keywords_used,
       notice: patrolRes.notice || '',
       leads: savedLeads,

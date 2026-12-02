@@ -590,6 +590,10 @@ function renderThreadsSubtab(el) {
       ? agentsUiState.patrolKeywordsInput
       : savedKeywords.slice(0, 4).join(', ');
 
+  const currentTimeRange =
+    agentsUiState.patrolTimeRange !== undefined ? agentsUiState.patrolTimeRange : 'qdr:w';
+  const currentLimit = Number(agentsUiState.patrolLimit || 10);
+
   el.innerHTML = `
     <div class="status-banner">
       <div style="display:flex;flex-direction:column;gap:4px;">
@@ -630,11 +634,22 @@ function renderThreadsSubtab(el) {
     <div class="panel" style="margin-bottom:14px;">
       <div class="panel-body" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
         <div class="toolbar" style="margin:0;">
-          <div style="font-weight:600;font-size:13px;">🎯 指定海巡關鍵字（逗號分隔，建議用 2～4 字台灣口語詞，例如：餐飲 排班, 算薪水, 加班費）</div>
+          <div style="font-weight:600;font-size:13px;">🎯 指定海巡關鍵字、時間範圍與抓取篇數（預設只抓最近 7 天新文！）</div>
           <button class="btn btn-ghost btn-sm" id="btn-edit-default-kw">✏️ 去設定永久預設關鍵字</button>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="patrol-kw-input" class="input" style="flex:1;min-width:240px;" value="${esc(currentKwText)}" placeholder="例：餐飲 排班, 算薪水, 加班費, 早午餐 開店" />
+          <input id="patrol-kw-input" class="input" style="flex:1;min-width:200px;" value="${esc(currentKwText)}" placeholder="例：餐飲業, 餐飲 排班, 算薪水, 加班費" />
+          <select id="patrol-time-range" class="select select-inline" title="只抓取指定時間內的新貼文">
+            <option value="qdr:d" ${currentTimeRange === 'qdr:d' ? 'selected' : ''}>過去 24 小時（最新）</option>
+            <option value="qdr:w" ${currentTimeRange === 'qdr:w' ? 'selected' : ''}>過去 7 天（推薦）</option>
+            <option value="qdr:m" ${currentTimeRange === 'qdr:m' ? 'selected' : ''}>過去 30 天</option>
+            <option value="" ${currentTimeRange === '' ? 'selected' : ''}>不限時間</option>
+          </select>
+          <select id="patrol-limit" class="select select-inline" title="單次最多抓幾篇">
+            <option value="5" ${currentLimit === 5 ? 'selected' : ''}>抓 5 篇</option>
+            <option value="10" ${currentLimit === 10 ? 'selected' : ''}>抓 10 篇</option>
+            <option value="20" ${currentLimit === 20 ? 'selected' : ''}>抓 20 篇</option>
+          </select>
           <button class="btn btn-primary btn-sm" id="btn-patrol-with-kw">🔍 用這組關鍵字海巡</button>
           <button class="btn btn-sm" id="btn-save-default-kw" title="將目前輸入框的關鍵字存為永久預設">💾 存為預設</button>
           <button class="btn btn-sm" id="btn-open-threads-search" title="直接用第一個關鍵字開啟 Threads 搜尋頁">🔎 直接去 Threads 搜 ↗</button>
@@ -668,19 +683,26 @@ function renderThreadsSubtab(el) {
   document.getElementById('btn-connect-threads').onclick = () => openThreadsConnectModal();
   const postBtn = document.getElementById('btn-new-threads-post');
   if (postBtn) postBtn.onclick = () => openThreadsPublishPostModal();
-  document.getElementById('btn-run-patrol-now').onclick = () => {
-    const kwVal = document.getElementById('patrol-kw-input').value.trim();
-    agentsUiState.patrolKeywordsInput = kwVal;
-    triggerThreadsPatrol(kwVal);
-  };
   document.getElementById('patrol-kw-input').oninput = (e) => {
     agentsUiState.patrolKeywordsInput = e.target.value;
   };
-  document.getElementById('btn-patrol-with-kw').onclick = () => {
-    const kwVal = document.getElementById('patrol-kw-input').value.trim();
-    agentsUiState.patrolKeywordsInput = kwVal;
-    triggerThreadsPatrol(kwVal);
+  document.getElementById('patrol-time-range').onchange = (e) => {
+    agentsUiState.patrolTimeRange = e.target.value;
   };
+  document.getElementById('patrol-limit').onchange = (e) => {
+    agentsUiState.patrolLimit = Number(e.target.value || 10);
+  };
+  const runWithControls = () => {
+    const kwVal = document.getElementById('patrol-kw-input').value.trim();
+    const trVal = document.getElementById('patrol-time-range').value;
+    const limVal = Number(document.getElementById('patrol-limit').value || 10);
+    agentsUiState.patrolKeywordsInput = kwVal;
+    agentsUiState.patrolTimeRange = trVal;
+    agentsUiState.patrolLimit = limVal;
+    triggerThreadsPatrol(kwVal, trVal, limVal);
+  };
+  document.getElementById('btn-run-patrol-now').onclick = runWithControls;
+  document.getElementById('btn-patrol-with-kw').onclick = runWithControls;
   document.getElementById('btn-save-default-kw').onclick = async () => {
     const kwVal = document.getElementById('patrol-kw-input').value.trim();
     const list = kwVal.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
@@ -695,7 +717,7 @@ function renderThreadsSubtab(el) {
   };
   document.getElementById('btn-open-threads-search').onclick = () => {
     const kwVal = document.getElementById('patrol-kw-input').value.trim();
-    const firstKw = kwVal.split(/[,，、\n]/)[0]?.trim() || '餐飲 排班';
+    const firstKw = kwVal.split(/[,，、\n]/)[0]?.trim() || '餐飲業';
     window.open(`https://www.threads.com/search?q=${encodeURIComponent(firstKw)}&serp_type=default`, '_blank', 'noopener');
   };
   document.getElementById('btn-edit-default-kw').onclick = () => {
@@ -735,6 +757,7 @@ function renderLeadCard(l) {
         <div class="toolbar-group">
           <strong>${esc(l.author_name || l.author_handle)}</strong>
           <span class="mono cell-sub">${esc(l.author_handle)}</span>
+          ${l.notes ? `<span class="badge badge-neutral">${esc(l.notes)}</span>` : ''}
           ${l.post_url ? `<a class="btn btn-ghost btn-sm" href="${esc(l.post_url)}" target="_blank" rel="noopener">開啟原貼文 ↗</a>` : ''}
         </div>
         <div class="toolbar-group">
@@ -1437,21 +1460,38 @@ function bindSandboxSaveBtn() {
 }
 
 // ==================== SHARED ACTIONS & MODALS ====================
-async function triggerThreadsPatrol() {
-  showToast('行銷 Agent 正在透過 Google Search 公開海巡台灣 Threads 餐飲貼文（約 5～10 秒）…');
+async function triggerThreadsPatrol(customKeywords, timeRange, limit) {
+  const kwToSend =
+    customKeywords !== undefined
+      ? customKeywords
+      : agentsUiState.patrolKeywordsInput !== undefined
+      ? agentsUiState.patrolKeywordsInput
+      : '';
+  const trToSend =
+    timeRange !== undefined
+      ? timeRange
+      : agentsUiState.patrolTimeRange !== undefined
+      ? agentsUiState.patrolTimeRange
+      : 'qdr:w';
+  const limToSend = Number(limit || agentsUiState.patrolLimit || 10);
+
+  showToast(`行銷 Agent 正在海巡最新台灣 Threads 貼文（最多 ${limToSend} 篇）…`);
   try {
+    const payload = { limit: limToSend, time_range: trToSend };
+    if (String(kwToSend || '').trim()) payload.keywords = String(kwToSend).trim();
     const res = await api('/api/v1/agents/marketing/patrol', {
       method: 'POST',
-      body: JSON.stringify({ limit: 5 }),
+      body: JSON.stringify(payload),
     });
     const count = res.leads?.length || 0;
     const kwText = (res.keywords_used || []).slice(0, 3).join('、');
+    const trText = res.time_range_label ? `・${res.time_range_label}` : '';
     if (count > 0) {
-      showToast(`真實海巡完成（${kwText}）！新增 ${count} 篇真實 Threads 貼文與台灣口吻草稿`);
+      showToast(`真實海巡完成（${kwText}${trText}）！新增 ${count} 篇新貼文與台灣口吻草稿`);
     } else if (res.notice) {
       showToast(res.notice);
     } else {
-      showToast('Threads 公開海巡完成，目前沒有新的符合貼文');
+      showToast('Threads 海巡完成，目前沒有新的符合貼文');
     }
     await loadAgentsHub('threads');
   } catch (err) {

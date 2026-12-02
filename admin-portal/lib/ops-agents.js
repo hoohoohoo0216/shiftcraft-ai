@@ -817,59 +817,78 @@ function unwrapBingUrl(link) {
   return raw;
 }
 
-async function searchSerperForThreads({ keywords, limit = 5, apiKey }) {
+const TIME_RANGE_LABELS = {
+  'qdr:d': '過去 24 小時',
+  'qdr:w': '過去 7 天',
+  'qdr:m': '過去 30 天',
+  '': '不限時間',
+};
+
+async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w', apiKey }) {
   const key = apiKey || process.env.SERPER_API_KEY;
   if (!key) return null;
 
-  const picked = (keywords && keywords.length ? keywords : ['餐飲 排班', '餐飲 算薪水', '早午餐 排班']).slice(0, 3);
+  const picked = (keywords && keywords.length ? keywords : ['餐飲業', '餐飲 排班', '算薪水']).slice(0, 4);
   const found = [];
   const seen = new Set();
+  const targetCount = Math.max(limit + 6, 15);
+
+  const runSerperQuery = async (q) => {
+    const payload = {
+      q,
+      gl: 'tw',
+      hl: 'zh-tw',
+      num: 20,
+    };
+    if (timeRange) payload.tbs = timeRange;
+
+    const resp = await fetch('https://google.serper.dev/search', {
+      method: 'POST',
+      headers: {
+        'X-API-KEY': key,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw Object.assign(new Error(`Serper Google 搜尋失敗 (${resp.status})：${errText.slice(0, 180)}`), {
+        status: 502,
+      });
+    }
+    const data = await resp.json();
+    for (const item of data.organic || []) {
+      const link = String(item.link || '').trim();
+      if (!/threads\.(?:net|com)/i.test(link)) continue;
+      const snippet = String(item.snippet || '').trim();
+      const title = String(item.title || '').replace(/\s*[•·|—-]\s*Threads.*$/i, '').trim();
+      const postText = snippet.length >= 10 ? snippet : title;
+      if (postText.length < 6) continue;
+      const meta = extractThreadsMetaFromUrl(link, postText);
+      if (seen.has(meta.external_post_id)) continue;
+      seen.add(meta.external_post_id);
+      found.push({
+        external_post_id: meta.external_post_id,
+        author_handle: meta.handle || '@threads_user',
+        author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
+        post_url: link,
+        post_text: postText,
+        post_date: String(item.date || '').trim(),
+      });
+    }
+  };
 
   for (const kw of picked) {
-    if (found.length >= limit + 4) break;
-    for (const domain of ['threads.com', 'threads.net']) {
-      if (found.length >= limit + 4) break;
-      const resp = await fetch('https://google.serper.dev/search', {
-        method: 'POST',
-        headers: {
-          'X-API-KEY': key,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          q: `site:${domain} ${kw}`,
-          gl: 'tw',
-          hl: 'zh-tw',
-          num: 10,
-        }),
-        signal: AbortSignal.timeout(8000),
-      });
-      if (!resp.ok) {
-        const errText = await resp.text().catch(() => '');
-        throw Object.assign(new Error(`Serper Google 搜尋失敗 (${resp.status})：${errText.slice(0, 180)}`), {
-          status: 502,
-        });
-      }
-      const data = await resp.json();
-      for (const item of data.organic || []) {
-        const link = String(item.link || '').trim();
-        if (!/threads\.(?:net|com)/i.test(link)) continue;
-        const snippet = String(item.snippet || '').trim();
-        const title = String(item.title || '').replace(/\s*[•·|—-]\s*Threads.*$/i, '').trim();
-        const postText = snippet.length >= 12 ? snippet : title;
-        if (postText.length < 6) continue;
-        const meta = extractThreadsMetaFromUrl(link, postText);
-        if (seen.has(meta.external_post_id)) continue;
-        seen.add(meta.external_post_id);
-        found.push({
-          external_post_id: meta.external_post_id,
-          author_handle: meta.handle || '@threads_user',
-          author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
-          post_url: link,
-          post_text: postText,
-        });
-      }
-      // If threads.com already returned plenty for this keyword, move to next keyword
-      if (found.length >= limit) break;
+    if (found.length >= targetCount) break;
+    // Prefer real individual posts (/post/) on threads.com & threads.net
+    await runSerperQuery(`site:threads.com inurl:post ${kw}`);
+    if (found.length < targetCount) {
+      await runSerperQuery(`site:threads.net inurl:post ${kw}`);
+    }
+    // If strict inurl:post returned very few for this keyword, broaden to full site
+    if (found.length < Math.min(4, limit)) {
+      await runSerperQuery(`site:threads.com ${kw}`);
     }
   }
 
@@ -958,7 +977,7 @@ async function searchDuckDuckGoForThreads(query) {
   return items;
 }
 
-async function searchThreadsViaFreeWebSearch({ keywords, limit = 5, exactKeywords = false }) {
+async function searchThreadsViaFreeWebSearch({ keywords, limit = 10, exactKeywords = false }) {
   const pool = [...(keywords && keywords.length ? keywords : ['餐飲 排班', '餐飲 算薪水', '加班費', '打卡', '餐飲 缺工', '早午餐 開店'])];
   if (!exactKeywords) {
     for (let i = pool.length - 1; i > 0; i--) {
@@ -969,14 +988,13 @@ async function searchThreadsViaFreeWebSearch({ keywords, limit = 5, exactKeyword
   const picked = pool.slice(0, 3);
   const queries = [];
   for (const kw of picked) {
-    queries.push(`site:threads.net ${kw}`);
     queries.push(`site:threads.com ${kw}`);
+    queries.push(`site:threads.net ${kw}`);
   }
 
   const found = [];
   const seen = new Set();
 
-  // 1. Bing TW RSS (fast, free, zero API key)
   for (const q of queries) {
     if (found.length >= limit + 4) break;
     try {
@@ -991,12 +1009,11 @@ async function searchThreadsViaFreeWebSearch({ keywords, limit = 5, exactKeyword
     }
   }
 
-  // 2. DuckDuckGo HTML fallback if still need more results
   if (found.length < limit) {
     for (const kw of picked.slice(0, 2)) {
       if (found.length >= limit + 3) break;
       try {
-        const items = await searchDuckDuckGoForThreads(`site:threads.net ${kw}`);
+        const items = await searchDuckDuckGoForThreads(`site:threads.com ${kw}`);
         for (const it of items) {
           if (seen.has(it.external_post_id)) continue;
           seen.add(it.external_post_id);
@@ -1015,7 +1032,8 @@ async function searchThreadsViaFreeWebSearch({ keywords, limit = 5, exactKeyword
 async function patrolThreads({
   agentConfig = DEFAULT_AGENT_CONFIGS.marketing,
   keywords,
-  limit = 5,
+  limit = 10,
+  timeRange = 'qdr:w',
   existingExternalIds = new Set(),
 }) {
   const persona = agentConfig?.persona_config || {};
@@ -1023,12 +1041,15 @@ async function patrolThreads({
   const serperKey = persona.serper_api_key || process.env.SERPER_API_KEY || '';
   const hasExplicitKeywords = Boolean(keywords && keywords.length);
   const activeKeywords = (hasExplicitKeywords ? keywords : persona.keywords) || [
+    '餐飲業',
     '餐飲 排班',
-    '餐飲 算薪水',
+    '算薪水',
     '加班費',
     '打卡',
-    '店長',
   ];
+  const validTimeRange = Object.prototype.hasOwnProperty.call(TIME_RANGE_LABELS, timeRange)
+    ? timeRange
+    : 'qdr:w';
 
   let livePosts = [];
   let sourceMode = 'PUBLIC_WEB_SEARCH';
@@ -1052,7 +1073,7 @@ async function patrolThreads({
     }
   }
 
-  // 2. Serper.dev real Google Search (2,500 free queries, 100% reliable from Cloud Run!)
+  // 2. Serper.dev real Google Search (supports strict time filter qdr:d / qdr:w / qdr:m!)
   if (!livePosts.length && serperKey) {
     const pool = [...activeKeywords];
     if (!hasExplicitKeywords) {
@@ -1062,8 +1083,9 @@ async function patrolThreads({
       }
     }
     const sRes = await searchSerperForThreads({
-      keywords: pool.slice(0, 3),
-      limit: limit + 4,
+      keywords: pool.slice(0, 4),
+      limit,
+      timeRange: validTimeRange,
       apiKey: serperKey,
     });
     livePosts = sRes?.posts || [];
@@ -1071,8 +1093,8 @@ async function patrolThreads({
     sourceMode = 'SERPER_GOOGLE_SEARCH';
   }
 
-  // 3. Free Public Web Search (Bing TW RSS + DuckDuckGo HTML)
-  if (!livePosts.length) {
+  // 3. Free Public Web Search fallback (only when Serper is NOT configured)
+  if (!livePosts.length && !serperKey) {
     const webRes = await searchThreadsViaFreeWebSearch({
       keywords: activeKeywords,
       limit: limit + 4,
@@ -1083,62 +1105,58 @@ async function patrolThreads({
     sourceMode = 'PUBLIC_WEB_SEARCH';
   }
 
-  // 4. Optional backup: Gemini Google Search Grounding (if paid tier is active)
-  if (!livePosts.length && process.env.GEMINI_API_KEY) {
-    try {
-      const gRes = await searchThreadsViaGeminiSearch({
-        keywords: activeKeywords,
-        limit: limit + 3,
-      });
-      livePosts = gRes.posts || [];
-      usedKeywords = gRes.picked_keywords || activeKeywords;
-      sourceMode = 'GEMINI_WEB_SEARCH';
-    } catch (err) {
-      console.warn('[Threads Patrol] Gemini Search backup skipped:', err.message);
-    }
-  }
-
   const rawPosts = (livePosts || [])
     .filter((p) => !existingExternalIds.has(p.external_post_id))
     .slice(0, limit);
 
+  const rangeLabel = TIME_RANGE_LABELS[validTimeRange] || '過去 7 天';
   if (!livePosts.length) {
     notice = serperKey
-      ? `本次以「${usedKeywords.join('、')}」查無新貼文，建議把關鍵字拆短一點（例如改用「餐飲 排班」或「算薪水」）。`
-      : `免費公開搜尋以「${usedKeywords.join('、')}」未抓到貼文（雲端 IP 常被免費搜尋限制）。建議到「⚙️ 管理 Threads 連線」填入免費 2,500 次的 Serper Google 搜尋 Key（免綁卡），即可 100% 穩定抓出真實台灣 Threads 貼文！`;
+      ? `在「${rangeLabel}」內以「${usedKeywords.join('、')}」未找到 Google 收錄的新 Threads 貼文，可切換成「過去 30 天」或換更簡短的詞（如：餐飲業、排班、算薪水）！`
+      : `免費公開搜尋以「${usedKeywords.join('、')}」未抓到貼文。建議到「⚙️ 管理連線 / 搜尋引擎」填入免費 2,500 次的 Serper Key！`;
   } else if (!rawPosts.length) {
-    notice = `本次搜到 ${livePosts.length} 篇真實 Threads 貼文，但皆已在佇列中；換個關鍵字或再點一次即可！`;
+    notice = `在「${rangeLabel}」內搜到 ${livePosts.length} 篇真實 Threads 貼文，但皆已在佇列中；請換關鍵字或放寬時間範圍！`;
   }
 
+  // Generate Taiwanese replies in parallel batches of 4 for fast response
   const discovered = [];
-  for (const post of rawPosts) {
-    const analysis = await generateTaiwaneseThreadsReply({
-      postText: post.post_text,
-      authorHandle: post.author_handle,
-      replyStyle: persona.sell_style || 'PEER_SHARE',
-      agentConfig,
-    });
-    discovered.push({
-      platform: 'THREADS',
-      external_post_id: post.external_post_id,
-      post_url: post.post_url || '',
-      author_handle: post.author_handle || '@threads_user',
-      author_name: post.author_name || post.author_handle || 'Threads 餐飲經營者',
-      post_text: post.post_text,
-      matched_keywords: analysis.matched_keywords,
-      detected_pain_point: analysis.detected_pain_point,
-      pain_summary: analysis.pain_summary,
-      relevance_score: analysis.relevance_score,
-      reply_style: analysis.reply_style,
-      draft_reply: analysis.draft_reply,
-      human_likeness_score: analysis.human_likeness_score,
-      ai_smell_warnings: analysis.ai_smell_warnings,
-      status: 'PENDING_REVIEW',
-    });
+  for (let i = 0; i < rawPosts.length; i += 4) {
+    const batch = rawPosts.slice(i, i + 4);
+    const analyzed = await Promise.all(
+      batch.map(async (post) => {
+        const analysis = await generateTaiwaneseThreadsReply({
+          postText: post.post_text,
+          authorHandle: post.author_handle,
+          replyStyle: persona.sell_style || 'PEER_SHARE',
+          agentConfig,
+        });
+        return {
+          platform: 'THREADS',
+          external_post_id: post.external_post_id,
+          post_url: post.post_url || '',
+          author_handle: post.author_handle || '@threads_user',
+          author_name: post.author_name || post.author_handle || 'Threads 餐飲經營者',
+          post_text: post.post_text,
+          matched_keywords: analysis.matched_keywords,
+          detected_pain_point: analysis.detected_pain_point,
+          pain_summary: analysis.pain_summary,
+          relevance_score: analysis.relevance_score,
+          reply_style: analysis.reply_style,
+          draft_reply: analysis.draft_reply,
+          human_likeness_score: analysis.human_likeness_score,
+          ai_smell_warnings: analysis.ai_smell_warnings,
+          notes: post.post_date ? `發文時間：${post.post_date}` : '',
+          status: 'PENDING_REVIEW',
+        };
+      })
+    );
+    discovered.push(...analyzed);
   }
 
   return {
     source_mode: sourceMode,
+    time_range: validTimeRange,
+    time_range_label: rangeLabel,
     notice,
     keywords_used: usedKeywords,
     leads: discovered,
