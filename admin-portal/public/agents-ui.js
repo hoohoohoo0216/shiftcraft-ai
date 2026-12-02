@@ -583,6 +583,9 @@ function renderThreadsSubtab(el) {
     );
   }
 
+  const mktCfg = agentsUiState.agents.find((a) => a.agent_key === 'marketing');
+  const savedKeywords = mktCfg?.persona_config?.keywords || ['餐飲排班', '算薪水', '加班費', '打卡'];
+
   el.innerHTML = `
     <div class="status-banner">
       <div style="display:flex;flex-direction:column;gap:4px;">
@@ -592,8 +595,12 @@ function renderThreadsSubtab(el) {
             integ.threads_connected
               ? `<span class="badge badge-ok">已綁定 @${esc(integ.threads_username || integ.threads_user_id || 'Threads')}</span>
                  ${integ.threads_expires_at ? `<span class="cell-sub" style="margin-left:6px;">Token 到期日：${fmtDate(integ.threads_expires_at)}</span>` : ''}`
-              : `<span class="badge badge-warn">尚未綁定 Threads 帳號</span>
-                 <span class="cell-sub" style="margin-left:6px;">免動 Cloud Run 環境變數，直接點右側「🔗 綁定 Threads 帳號」即可完成連線！</span>`
+              : `<span class="badge badge-warn">尚未綁定 Threads 帳號</span>`
+          }
+          ${
+            integ.serper_connected
+              ? `<span class="badge badge-ok" style="margin-left:6px;">Google 海巡引擎已就緒</span>`
+              : `<span class="badge badge-warn" style="margin-left:6px;">尚未填免費 Serper 搜尋 Key</span>`
           }
           ${
             integ.gemini_connected
@@ -603,8 +610,8 @@ function renderThreadsSubtab(el) {
         </div>
       </div>
       <div class="toolbar-group">
-        <button class="btn btn-sm ${integ.threads_connected ? '' : 'btn-primary'}" id="btn-connect-threads">
-          ${integ.threads_connected ? '⚙️ 管理 Threads 連線' : '🔗 綁定 Threads 帳號'}
+        <button class="btn btn-sm ${integ.threads_connected && integ.serper_connected ? '' : 'btn-primary'}" id="btn-connect-threads">
+          ${integ.threads_connected ? '⚙️ 管理連線 / 搜尋引擎' : '🔗 綁定 Threads 帳號'}
         </button>
         ${
           integ.threads_connected
@@ -613,6 +620,20 @@ function renderThreadsSubtab(el) {
         }
         <button class="btn btn-sm" id="btn-ingest-post">➕ 貼入 Threads 貼文分析</button>
         <button class="btn btn-sm btn-primary" id="btn-run-patrol-now">🔍 立即執行海巡掃描</button>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-body" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
+        <div class="toolbar" style="margin:0;">
+          <div style="font-weight:600;font-size:13px;">🎯 指定海巡關鍵字（逗號分隔，建議用 2～4 字台灣口語詞，例如：餐飲 排班, 算薪水, 加班費）</div>
+          <button class="btn btn-ghost btn-sm" id="btn-edit-default-kw">✏️ 去設定永久預設關鍵字</button>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="patrol-kw-input" class="input" style="flex:1;min-width:240px;" value="${esc(savedKeywords.slice(0, 4).join(', '))}" placeholder="例：餐飲 排班, 算薪水, 加班費, 早午餐 開店" />
+          <button class="btn btn-primary btn-sm" id="btn-patrol-with-kw">🔍 用這組關鍵字海巡</button>
+          <button class="btn btn-sm" id="btn-open-threads-search" title="直接用第一個關鍵字開啟 Threads 搜尋頁">🔎 直接去 Threads 搜 ↗</button>
+        </div>
       </div>
     </div>
 
@@ -643,6 +664,20 @@ function renderThreadsSubtab(el) {
   const postBtn = document.getElementById('btn-new-threads-post');
   if (postBtn) postBtn.onclick = () => openThreadsPublishPostModal();
   document.getElementById('btn-run-patrol-now').onclick = () => triggerThreadsPatrol();
+  document.getElementById('btn-patrol-with-kw').onclick = () => {
+    const kwVal = document.getElementById('patrol-kw-input').value.trim();
+    triggerThreadsPatrol(kwVal);
+  };
+  document.getElementById('btn-open-threads-search').onclick = () => {
+    const kwVal = document.getElementById('patrol-kw-input').value.trim();
+    const firstKw = kwVal.split(/[,，、\n]/)[0]?.trim() || '餐飲 排班';
+    window.open(`https://www.threads.com/search?q=${encodeURIComponent(firstKw)}&serp_type=default`, '_blank', 'noopener');
+  };
+  document.getElementById('btn-edit-default-kw').onclick = () => {
+    agentsUiState.trainingAgentKey = 'marketing';
+    agentsUiState.subtab = 'training';
+    renderAgentsHub();
+  };
   document.getElementById('btn-ingest-post').onclick = () => openIngestThreadsModal();
 
   let timer;
@@ -1657,6 +1692,20 @@ async function openThreadsConnectModal() {
             </div>`
       }
 
+      <div class="template-card" style="margin:0;border-color:var(--accent-border);background:var(--accent-soft);">
+        <div style="font-weight:700;margin-bottom:6px;">
+          🔍 Google 即時海巡搜尋引擎（Serper.dev — 免費 2,500 次，免綁卡）
+          ${info.serper_connected ? `<span class="badge badge-ok" style="margin-left:6px;">已啟用</span>` : `<span class="badge badge-warn" style="margin-left:6px;">推薦填寫</span>`}
+        </div>
+        <div class="cell-sub" style="margin-bottom:8px;">
+          到 <a href="https://serper.dev/" target="_blank" rel="noopener">serper.dev</a> 用 Google 一鍵登入免費領 API Key，貼到下方按儲存，就能 <strong>100% 穩定從 Google 搜出最新台灣 Threads 真實貼文</strong>（免等 Meta App Review）！
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="th-serper-key" type="password" class="input mono" placeholder="${info.serper_connected ? '已儲存 Serper API Key（若不更換可留空）' : '貼上 Serper API Key'}" />
+          <button type="button" class="btn btn-primary btn-sm" id="btn-th-save-serper">儲存搜尋 Key</button>
+        </div>
+      </div>
+
       <div class="template-card" style="margin:0;">
         <div style="font-weight:700;margin-bottom:6px;">⚡ 方法一（最快！30 秒）：直接貼上 Meta User Token Generator 產出的 Token</div>
         <div class="cell-sub" style="margin-bottom:8px;">在 Meta 開發者後台 → 使用案例 → Threads API → <strong>設定 → User Token Generator</strong> 點「產生權杖」，複製貼到下方按驗證即可立刻連線並發文！</div>
@@ -1710,6 +1759,22 @@ async function openThreadsConnectModal() {
   );
 
   document.getElementById('modal-cancel').onclick = closeModal;
+
+  document.getElementById('btn-th-save-serper').onclick = async () => {
+    const key = document.getElementById('th-serper-key').value.trim();
+    if (!key) return showToast('請先貼上 Serper API Key');
+    try {
+      await api('/api/v1/integrations/threads/config', {
+        method: 'POST',
+        body: JSON.stringify({ serper_api_key: key }),
+      });
+      closeModal();
+      showToast('🎉 已啟用 Serper Google 搜尋引擎！現在點「🔍 立即海巡」就能抓真實台灣 Threads 貼文');
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
 
   document.querySelectorAll('[data-copy-txt]').forEach((btn) => {
     btn.onclick = async () => {

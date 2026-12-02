@@ -426,18 +426,23 @@ function verifyThreadsOAuthState(stateStr) {
 }
 
 function sanitizeAgentForClient(cfg) {
-  if (!cfg || !cfg.persona_config?.threads_auth) return cfg;
-  const { access_token, app_secret, ...safeAuth } = cfg.persona_config.threads_auth;
+  if (!cfg || !cfg.persona_config) return cfg;
+  const nextPersona = { ...cfg.persona_config };
+  if (nextPersona.serper_api_key) {
+    nextPersona.has_serper_api_key = true;
+    delete nextPersona.serper_api_key;
+  }
+  if (nextPersona.threads_auth) {
+    const { access_token, app_secret, ...safeAuth } = nextPersona.threads_auth;
+    nextPersona.threads_auth = {
+      ...safeAuth,
+      connected: Boolean(access_token),
+      has_app_secret: Boolean(app_secret),
+    };
+  }
   return {
     ...cfg,
-    persona_config: {
-      ...cfg.persona_config,
-      threads_auth: {
-        ...safeAuth,
-        connected: Boolean(access_token),
-        has_app_secret: Boolean(app_secret),
-      },
-    },
+    persona_config: nextPersona,
   };
 }
 
@@ -1429,11 +1434,16 @@ app.post('/api/v1/integrations/threads/config', async (req, res) => {
       }
     }
 
+    const nextPersona = {
+      ...(marketingCfg?.persona_config || {}),
+      threads_auth: nextAuth,
+    };
+    if (body.serper_api_key !== undefined && String(body.serper_api_key).trim()) {
+      nextPersona.serper_api_key = String(body.serper_api_key).trim();
+    }
+
     const updatedCfg = await store.updateAgentConfig('marketing', {
-      persona_config: {
-        ...(marketingCfg?.persona_config || {}),
-        threads_auth: nextAuth,
-      },
+      persona_config: nextPersona,
     });
 
     await store.addAuditLog({
