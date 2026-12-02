@@ -590,7 +590,11 @@ function renderThreadsSubtab(el) {
   }
 
   const mktCfg = agentsUiState.agents.find((a) => a.agent_key === 'marketing');
-  const savedKeywords = mktCfg?.persona_config?.keywords || ['餐飲 排班', '算薪水', '加班費', '打卡'];
+  const isAutoMode = mktCfg?.autonomy_mode === 'AUTO';
+  const originalDrafts = agentsUiState.tasks.filter(
+    (t) => t.agent_key === 'marketing' && t.task_type === 'THREADS_ORIGINAL_POST' && t.status === 'AWAITING_APPROVAL'
+  );
+  const savedKeywords = mktCfg?.persona_config?.keywords || ['試營運', '新開幕', '誠徵夥伴', '徵工讀生'];
   const currentKwText =
     agentsUiState.patrolKeywordsInput !== undefined
       ? agentsUiState.patrolKeywordsInput
@@ -629,11 +633,68 @@ function renderThreadsSubtab(el) {
         </button>
         ${
           integ.threads_connected
-            ? `<button class="btn btn-sm" id="btn-new-threads-post">✍️ 發布 Threads 新貼文</button>`
+            ? `<button class="btn btn-sm" id="btn-new-threads-post">✍️ 手動發一篇 Threads</button>`
             : ''
         }
         <button class="btn btn-sm" id="btn-ingest-post">➕ 貼入 Threads 貼文分析</button>
-        <button class="btn btn-sm btn-primary" id="btn-run-patrol-now">🔍 立即執行海巡掃描</button>
+        <button class="btn btn-sm" id="btn-run-patrol-now">🔍 立即執行海巡掃描</button>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;border:1px solid rgba(15,118,110,0.28);">
+      <div class="panel-body" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
+        <div class="toolbar" style="margin:0;">
+          <div>
+            <div style="font-weight:700;font-size:14px;">✨ 個人全自動主力：AI 原創爆款文 ＋ 自動回覆自家貼文留言（官方 API・免開公司）</div>
+            <div class="cell-sub">由 AI 產出台灣餐飲老闆最有共鳴的原創貼文直接發上 @${esc(integ.threads_username || 'shiftcrafttw')}，並自動偵測／回覆貼文底下的留言！</div>
+          </div>
+          <div class="toolbar-group">
+            <button class="btn btn-sm ${isAutoMode ? 'btn-primary' : ''}" id="btn-toggle-mkt-autonomy" title="切換初期審核模式或後期全自動模式">
+              ${isAutoMode ? '🤖 目前：全自動模式（點此切回審核）' : '🛡️ 目前：初期審核模式（點此開啟全自動）'}
+            </button>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input id="orig-post-topic" class="input" style="flex:1;min-width:200px;" placeholder="可自訂主題（留空由 AI 自動輪換：勞基法避雷／新店開幕／月底算薪／LINE打卡）" />
+          <button class="btn btn-primary btn-sm" id="btn-gen-original-posts">✨ AI 產出 3 篇原創草稿</button>
+          <button class="btn btn-sm" id="btn-sync-own-comments">💬 掃描 @${esc(integ.threads_username || 'shiftcrafttw')} 貼文留言</button>
+          <button class="btn btn-sm" id="btn-run-autopilot-now" title="立刻執行一次：同步自家留言並發布一篇原創貼文">⚡ 執行一次全自動巡航</button>
+        </div>
+
+        ${
+          originalDrafts.length
+            ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
+                <div style="font-size:12px;font-weight:700;color:var(--accent);">📝 待老闆審核的原創貼文草稿（共 ${originalDrafts.length} 篇，可微調後一鍵官方 API 發布）</div>
+                ${originalDrafts
+                  .map((d) => {
+                    const out = d.output_payload || {};
+                    const score = out.human_likeness_score || 95;
+                    return `
+                      <div class="task-card" data-orig-draft="${esc(d.id)}" style="margin:0;background:var(--bg-subtle,#f8fafc);">
+                        <div class="toolbar" style="margin-bottom:6px;">
+                          <div class="toolbar-group">
+                            <span class="badge badge-info">原創貼文草稿</span>
+                            <span style="font-weight:600;font-size:13px;">${esc(out.topic_label || d.title)}</span>
+                            <span class="badge badge-ok">台灣真人感 ${score}/100</span>
+                          </div>
+                          <span class="cell-sub">${fmtDateTime(d.created_at)}</span>
+                        </div>
+                        <textarea class="textarea orig-post-textarea" rows="5" style="margin-bottom:8px;">${esc(out.post_text || '')}</textarea>
+                        <div class="toolbar" style="margin:0;">
+                          <span class="cell-sub">核准後將直接透過 Meta 官方 API 發布至 @${esc(integ.threads_username || 'shiftcrafttw')}</span>
+                          <div class="toolbar-group">
+                            <button class="btn btn-sm btn-ghost orig-skip-btn">略過</button>
+                            <button class="btn btn-sm btn-primary orig-publish-btn">🚀 核准並直接發上 Threads</button>
+                          </div>
+                        </div>
+                      </div>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+            : `<div class="cell-sub" style="padding:4px 0;">目前沒有待審核的原創草稿，點上方「✨ AI 產出 3 篇原創草稿」即可馬上生成本週貼文！</div>`
+        }
       </div>
     </div>
 
@@ -694,6 +755,131 @@ function renderThreadsSubtab(el) {
   document.getElementById('btn-connect-threads').onclick = () => openThreadsConnectModal();
   const postBtn = document.getElementById('btn-new-threads-post');
   if (postBtn) postBtn.onclick = () => openThreadsPublishPostModal();
+
+  // Personal Full-Auto Engine handlers
+  document.getElementById('btn-toggle-mkt-autonomy').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const nextMode = isAutoMode ? 'SUPERVISED' : 'AUTO';
+    btn.disabled = true;
+    try {
+      await api('/api/v1/agents/marketing', {
+        method: 'PATCH',
+        body: JSON.stringify({ autonomy_mode: nextMode }),
+      });
+      showToast(
+        nextMode === 'AUTO'
+          ? '🤖 已切換為「全自動模式」：掃描自家留言與全自動巡航將直接透過官方 API 發文與回文！'
+          : '🛡️ 已切換為「初期審核模式」：所有原創貼文與留言回覆都會先產出草稿等你核准。'
+      );
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+      btn.disabled = false;
+    }
+  };
+
+  document.getElementById('btn-gen-original-posts').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const topic = document.getElementById('orig-post-topic').value.trim();
+    btn.disabled = true;
+    btn.textContent = 'AI 產文中…';
+    try {
+      const res = await api('/api/v1/agents/marketing/original-posts/generate', {
+        method: 'POST',
+        body: JSON.stringify({ count: 3, topic }),
+      });
+      showToast(`✨ 已產出 ${(res.tasks || []).length} 篇台灣餐飲原創貼文草稿，可微調後一鍵發上 Threads！`);
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+      btn.disabled = false;
+      btn.textContent = '✨ AI 產出 3 篇原創草稿';
+    }
+  };
+
+  document.getElementById('btn-sync-own-comments').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '掃描留言中…';
+    try {
+      const res = await api('/api/v1/agents/marketing/own-comments/sync', { method: 'POST' });
+      const msg = res.new_comments
+        ? `💬 掃描 ${res.own_posts_checked} 篇自家貼文，找到 ${res.new_comments} 則新留言${
+            res.auto_replied ? `（已全自動 API 回覆 ${res.auto_replied} 則！）` : '（已寫好草稿在下方等你一鍵 API 回覆！）'
+          }`
+        : `已掃描 ${res.own_posts_checked} 篇自家貼文，目前沒有尚未處理的新留言。`;
+      showToast(msg);
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  };
+
+  document.getElementById('btn-run-autopilot-now').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '巡航執行中…';
+    try {
+      const res = await api('/api/v1/agents/marketing/autopilot/run', {
+        method: 'POST',
+        body: JSON.stringify({ publish_original_now: isAutoMode }),
+      });
+      const parts = [];
+      if (res.published_post) parts.push('已透過官方 API 自動發布 1 篇原創貼文');
+      if (res.comments?.auto_replied) parts.push(`自動回覆 ${res.comments.auto_replied} 則留言`);
+      else if (res.comments?.new_comments) parts.push(`抓到 ${res.comments.new_comments} 則新留言待審核`);
+      showToast(
+        parts.length
+          ? `⚡ 巡航完成：${parts.join('、')}！`
+          : '⚡ 巡航完成：目前沒有新留言；切到「全自動模式」後按巡航會自動發布原創貼文！'
+      );
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  };
+
+  el.querySelectorAll('[data-orig-draft]').forEach((card) => {
+    const taskId = card.dataset.origDraft;
+    const ta = card.querySelector('.orig-post-textarea');
+    const pubBtn = card.querySelector('.orig-publish-btn');
+    const skipBtn = card.querySelector('.orig-skip-btn');
+    if (pubBtn) {
+      pubBtn.onclick = async () => {
+        pubBtn.disabled = true;
+        pubBtn.textContent = '發布至 Threads 中…';
+        try {
+          await api(`/api/v1/agents/marketing/original-posts/${encodeURIComponent(taskId)}/publish`, {
+            method: 'POST',
+            body: JSON.stringify({ post_text: ta.value }),
+          });
+          showToast('🚀 已透過官方 API 成功發布原創貼文到 Threads！');
+          await loadAgentsHub('threads');
+        } catch (err) {
+          showToast(err.message);
+          pubBtn.disabled = false;
+          pubBtn.textContent = '🚀 核准並直接發上 Threads';
+        }
+      };
+    }
+    if (skipBtn) {
+      skipBtn.onclick = async () => {
+        await api(`/api/v1/agent-tasks/${encodeURIComponent(taskId)}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'REJECTED' }),
+        });
+        showToast('已略過此篇原創草稿');
+        await loadAgentsHub('threads');
+      };
+    }
+  });
+
   document.getElementById('patrol-kw-input').oninput = (e) => {
     agentsUiState.patrolKeywordsInput = e.target.value;
   };

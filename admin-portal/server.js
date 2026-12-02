@@ -1612,6 +1612,259 @@ app.post('/api/v1/integrations/threads/post', async (req, res) => {
   }
 });
 
+// ==================== PERSONAL FULL-AUTO THREADS ENGINE (ORIGINAL POSTS + OWN COMMENTS) ====================
+app.post('/api/v1/agents/marketing/original-posts/generate', async (req, res) => {
+  try {
+    const count = Math.min(5, Math.max(1, Number(req.body?.count || 3)));
+    const customTopic = String(req.body?.topic || '').trim();
+    const marketingCfg = await store.getAgentConfig('marketing');
+
+    const topicsToUse = customTopic
+      ? Array.from({ length: count }, () => customTopic)
+      : [...ORIGINAL_POST_TOPICS]
+          .sort(() => Math.random() - 0.5)
+          .slice(0, count)
+          .map((t) => t.label);
+
+    const drafts = await Promise.all(
+      topicsToUse.map((tp) => generateOriginalThreadsPost({ topic: customTopic ? customTopic : tp, agentConfig: marketingCfg }))
+    );
+
+    const createdTasks = [];
+    for (const d of drafts) {
+      const task = await store.createAgentTask({
+        agent_key: 'marketing',
+        task_type: 'THREADS_ORIGINAL_POST',
+        title: `原創貼文草稿：${d.topic_label}`,
+        description: d.post_text.slice(0, 120),
+        priority: 'MEDIUM',
+        status: 'AWAITING_APPROVAL',
+        source_type: 'MANUAL',
+        input_payload: { topic: d.topic_label },
+        output_payload: {
+          post_text: d.post_text,
+          topic_label: d.topic_label,
+          human_likeness_score: d.human_likeness_score,
+          ai_smell_warnings: d.ai_smell_warnings,
+          used_gemini: d.used_gemini,
+          summary: `已產出台灣餐飲原創貼文草稿（真人感 ${d.human_likeness_score}/100），核准後將直接透過官方 API 發上 @shiftcrafttw。`,
+        },
+        created_by: req.actor.type === 'ai-agent' ? `ai-agent:${req.actor.name}` : 'admin',
+      });
+      createdTasks.push(task);
+    }
+
+    await store.addAuditLog({
+      actor_type: 'ai-agent',
+      actor_name: 'Marketing-Agent',
+      action: 'marketing.original_posts.generate',
+      target: '@shiftcrafttw',
+      summary: `行銷 Agent 已產出 ${createdTasks.length} 篇 Threads 台灣餐飲原創貼文草稿`,
+      payload: { count: createdTasks.length, topics: topicsToUse },
+    });
+
+    res.status(201).json({ tasks: createdTasks });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/agents/marketing/original-posts/:id/publish', async (req, res) => {
+  try {
+    const task = await store.getAgentTask(req.params.id);
+    if (!task) return res.status(404).json({ error: '找不到此原創貼文草稿' });
+
+    const text = String(req.body?.post_text || task.output_payload?.post_text || '').trim();
+    if (!text) return res.status(400).json({ error: '貼文內容不可為空' });
+
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const pub = await publishThreadsNewPost({ text, agentConfig: marketingCfg });
+
+    const updated = await store.updateAgentTask(task.id, {
+      status: 'COMPLETED',
+      output_payload: {
+        ...(task.output_payload || {}),
+        post_text: text,
+        published_post_id: pub.published_post_id,
+        published_at: new Date().toISOString(),
+        summary: `已透過 @${pub.username || 'shiftcrafttw'} 官方 API 成功發布原創貼文！`,
+      },
+    });
+
+    await store.addAuditLog({
+      actor_type: req.actor.type,
+      actor_name: req.actor.name,
+      action: 'marketing.original_post.publish',
+      target: `@${pub.username || 'shiftcrafttw'}`,
+      summary: `已核准並透過官方 API 發布原創貼文：${text.slice(0, 48)}`,
+      payload: { task_id: task.id, published_post_id: pub.published_post_id },
+    });
+
+    res.json({ task: updated, publish: pub });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+async function runSyncOwnThreadsComments({ actor, forceAutoReply = false }) {
+  const marketingCfg = await store.getAgentConfig('marketing');
+  const existingLeads = await store.listMarketingLeads({ limit: 400 });
+  const existingIds = new Set(existingLeads.map((l) => l.external_post_id).filter(Boolean));
+
+  const fetched = await fetchOwnThreadsRecentComments({
+    agentConfig: marketingCfg,
+    existingExternalIds: existingIds,
+    limit: 15,
+  });
+
+  const isAutoMode = forceAutoReply || marketingCfg?.autonomy_mode === 'AUTO';
+  const savedLeads = [];
+  let autoRepliedCount = 0;
+
+  for (const c of fetched.comments) {
+    const replyDraft = await generateReplyToOwnPostComment({
+      parentPostText: c.parent_post_text,
+      commentText: c.post_text,
+      commenterHandle: c.author_handle,
+      agentConfig: marketingCfg,
+    });
+
+    let status = 'PENDING_REVIEW';
+    let publishedReplyId = '';
+    let postedAt = null;
+
+    if (isAutoMode) {
+      try {
+        const pubRes = await publishThreadsReply({
+          externalPostId: c.external_post_id,
+          replyText: replyDraft.draft_reply,
+          agentConfig: marketingCfg,
+        });
+        if (pubRes.live_published) {
+          status = 'POSTED';
+          publishedReplyId = pubRes.published_reply_id || '';
+          postedAt = new Date().toISOString();
+          autoRepliedCount += 1;
+        }
+      } catch (err) {
+        console.warn('[AutoReply Own Comment] failed, falling back to PENDING_REVIEW:', err.message);
+      }
+    }
+
+    const saved = await store.createMarketingLead({
+      platform: 'threads',
+      external_post_id: c.external_post_id,
+      author_handle: c.author_handle,
+      author_name: c.author_name,
+      post_url: c.post_url,
+      post_text: c.post_text,
+      detected_pain_point: '自家貼文留言互動（支援 API 直接回覆）',
+      pitch_angle: `回覆對方在「${c.parent_post_text.slice(0, 36)}…」底下的留言`,
+      relevance_score: 95,
+      draft_reply: replyDraft.draft_reply,
+      reply_style: 'PEER_SHARE',
+      human_likeness_score: replyDraft.human_likeness_score,
+      ai_smell_warnings: replyDraft.ai_smell_warnings,
+      status,
+      published_reply_id: publishedReplyId,
+      posted_at: postedAt,
+      notes: '來自 @shiftcrafttw 貼文底下留言（官方 API 數字 ID，支援一鍵／全自動回覆）',
+    });
+    savedLeads.push(saved);
+  }
+
+  await store.addAuditLog({
+    actor_type: actor?.type || 'ai-agent',
+    actor_name: actor?.name || 'Marketing-Agent',
+    action: 'marketing.own_comments.sync',
+    target: '@shiftcrafttw',
+    summary: `掃描 ${fetched.own_posts_checked} 篇自家貼文，發現 ${savedLeads.length} 則新留言${
+      autoRepliedCount ? `（全自動 API 已即時回覆 ${autoRepliedCount} 則）` : ''
+    }`,
+    payload: {
+      own_posts_checked: fetched.own_posts_checked,
+      new_comments: savedLeads.length,
+      auto_replied: autoRepliedCount,
+      auto_mode: isAutoMode,
+    },
+  });
+
+  return {
+    own_posts_checked: fetched.own_posts_checked,
+    new_comments: savedLeads.length,
+    auto_replied: autoRepliedCount,
+    auto_mode: isAutoMode,
+    leads: savedLeads,
+  };
+}
+
+app.post('/api/v1/agents/marketing/own-comments/sync', async (req, res) => {
+  try {
+    const result = await runSyncOwnThreadsComments({ actor: req.actor });
+    res.json(result);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/agents/marketing/autopilot/run', async (req, res) => {
+  try {
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const isAuto = marketingCfg?.autonomy_mode === 'AUTO';
+    const commentsRes = await runSyncOwnThreadsComments({ actor: req.actor, forceAutoReply: isAuto });
+
+    let autoPublishedPost = null;
+    if (isAuto || req.body?.publish_original_now) {
+      // Check if there is an approved/queued original post draft first; otherwise generate a fresh one
+      const mktTasks = await store.listAgentTasks({ agent_key: 'marketing', limit: 30 });
+      const pendingDraft = mktTasks.find(
+        (t) => t.task_type === 'THREADS_ORIGINAL_POST' && t.status === 'AWAITING_APPROVAL' && t.output_payload?.post_text
+      );
+      let textToPublish = pendingDraft?.output_payload?.post_text || '';
+      let targetTaskId = pendingDraft?.id || '';
+
+      if (!textToPublish) {
+        const fresh = await generateOriginalThreadsPost({ agentConfig: marketingCfg });
+        textToPublish = fresh.post_text;
+        const created = await store.createAgentTask({
+          agent_key: 'marketing',
+          task_type: 'THREADS_ORIGINAL_POST',
+          title: `全自動原創發文：${fresh.topic_label}`,
+          description: fresh.post_text.slice(0, 120),
+          priority: 'MEDIUM',
+          status: 'IN_PROGRESS',
+          source_type: 'AUTOPILOT',
+          output_payload: { post_text: fresh.post_text, topic_label: fresh.topic_label },
+          created_by: 'ai-agent:Marketing-Agent',
+        });
+        targetTaskId = created.id;
+      }
+
+      const pub = await publishThreadsNewPost({ text: textToPublish, agentConfig: marketingCfg });
+      await store.updateAgentTask(targetTaskId, {
+        status: 'COMPLETED',
+        output_payload: {
+          ...(pendingDraft?.output_payload || {}),
+          post_text: textToPublish,
+          published_post_id: pub.published_post_id,
+          published_at: new Date().toISOString(),
+          summary: `全自動模式已透過 @${pub.username || 'shiftcrafttw'} 官方 API 發布原創貼文！`,
+        },
+      });
+      autoPublishedPost = { task_id: targetTaskId, ...pub, text: textToPublish };
+    }
+
+    res.json({
+      ok: true,
+      autonomy_mode: marketingCfg?.autonomy_mode || 'SUPERVISED',
+      comments: commentsRes,
+      published_post: autoPublishedPost,
+    });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 // ==================== UNIFIED AGENT TASKS & HANDOFF ====================
 app.get('/api/v1/agent-tasks', async (req, res) => {
   try {

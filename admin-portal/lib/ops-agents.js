@@ -1768,13 +1768,218 @@ function createInitialAgentSeedData() {
   };
 }
 
+// ==================== PERSONAL FULL-AUTO THREADS ENGINE (ORIGINAL POSTS + OWN COMMENTS) ====================
+const ORIGINAL_POST_TOPICS = [
+  {
+    key: 'LABOR_LAW_TRAPS',
+    label: '餐飲勞基法排班避雷',
+    prompt: '分享台灣餐飲老闆最容易不小心被罰的排班地雷（例如連上7天、輪班間隔沒滿11小時、國定假日撞休補假沒處理），語氣像同行經驗談，最後自然提到用班匠自動防雷（shiftcraftai.com/intro）。',
+    fallback:
+      '開餐飲店最怕的真的不是沒客人，是排班不小心踩到勞基法被檢舉🫠\n\n像跨夜班間隔沒滿 11 小時、工讀生連上超過 6 天、國定假日撞休息日忘記補假，光用手排 Excel 超容易漏掉。\n\n後來把班表跟國定假日規則交給系統自動防雷，每週至少省下好幾個小時，有興趣可以先看介紹 shiftcraftai.com/intro',
+  },
+  {
+    key: 'NEW_SHOP_SETUP',
+    label: '新開幕店家 3 件必備小事',
+    prompt: '寫給剛開幕或試營運的早午餐／咖啡廳／飲料店老闆：趁一開始人少還沒爆單時，先把打卡、請假、算薪流程建立好，不要等忙起來才補救。語氣真誠務實，結尾帶 shiftcraftai.com/intro。',
+    fallback:
+      '給剛試營運或準備開幕的餐飲老闆一個真心建議：趁現在人手還沒爆增，打卡跟算薪水一定要從第一天就標準化！\n\n很多店一開始想說幾個人用紙本或 LINE 記事本記就好，結果三個月後生意一忙，補卡跟加班費對到懷疑人生😂\n\n員工直接用 LINE 打卡、月底自動算薪水其實一個月幾百塊就搞定，可以先看介紹 shiftcraftai.com/intro',
+  },
+  {
+    key: 'MONTH_END_PAYROLL',
+    label: '月底算薪水省時攻略',
+    prompt: '聊餐飲老闆每個月底算薪水的痛（紙本打卡單模糊、1.34/1.67 加班費、特休天數、逐筆匯款），對比改成 LINE 打卡串自動算薪與銀行整批 CSV 匯出的解脫感，結尾帶 shiftcraftai.com/intro。',
+    fallback:
+      '每到月底算薪水真的超考驗店長的耐心，紙本卡鐘字跡糊掉、忘記打下班卡、正職跟工讀的 1.34 / 1.67 加班費還要按計算機慢慢拆。\n\n其實把 LINE 打卡直接串好薪資表，月底特休、加班費跟銀行整批轉帳檔幾分鐘就出來了，真的不用再熬夜對工時。\n\n基本方案一個月才 $690 還有 30 天免費試用，有需要可以去看看 shiftcraftai.com/intro',
+  },
+  {
+    key: 'LINE_CLOCKIN_FOREIGN',
+    label: 'LINE 打卡免裝 App＋外籍員工',
+    prompt: '聊餐飲店請工讀生或外籍夥伴時，教新 App 太麻煩，改成直接用原本的 LINE 定位打卡、手機補卡簽核、中英日文切換有多方便，結尾自然帶 shiftcraftai.com/intro。',
+    fallback:
+      '店裡流動率高或是有聘外籍夥伴的時候，真的不要叫大家下載什麼複雜的打卡 App，光教登入就教半天😂\n\n直接讓員工用原本的 LINE 定位打卡、查班表、請假簽核，而且外籍夥伴還能直接看英文或日文介面，對店長來說省事超多。\n\n有興趣的老闆可以去看看這個介紹頁，有 30 天免費試用 shiftcraftai.com/intro',
+  },
+  {
+    key: 'OWNER_WEEKEND_BACK',
+    label: '把禮拜天晚上還給老闆',
+    prompt: '用溫暖共鳴的語氣聊餐飲老闆禮拜天晚上打烊後還在改下週班表的疲憊感，分享把排班與算薪交給工具後找回休息時間的心得，自然引導看 shiftcraftai.com/intro 或留言交流。',
+    fallback:
+      '有多少餐飲老闆跟店長，禮拜天打烊清完廚房，回家還要打開電腦改下週班表？\n\n工讀生臨時請假、誰跟誰不能排同班、月底又要算薪水，這些瑣事真的比站內場還耗心神。\n\n把排班、LINE 打卡跟算薪整合進同一套工具後，週末終於能好好放空了。想了解怎麼運作可以先看這裡 shiftcraftai.com/intro',
+  },
+];
+
+async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
+  const cfg = agentConfig || DEFAULT_AGENT_CONFIGS.marketing;
+  const persona = cfg.persona_config || {};
+  const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
+  const picked = topic
+    ? { key: 'CUSTOM', label: topic, prompt: `針對主題「${topic}」寫一篇給台灣餐飲老闆／店長看的 Threads 原創分享文，結尾自然帶上介紹頁 shiftcraftai.com/intro。`, fallback: ORIGINAL_POST_TOPICS[0].fallback }
+    : ORIGINAL_POST_TOPICS[Math.floor(Math.random() * ORIGINAL_POST_TOPICS.length)];
+
+  const goodExamples = (cfg.training_examples || []).filter((e) => e.type === 'GOOD').slice(-4);
+  const examplesHint = goodExamples.length
+    ? `\n\n【請參考老闆核准過的台灣口吻範例】\n${goodExamples.map((e, i) => `範例 ${i + 1}：${e.reply_text}`).join('\n')}`
+    : '';
+
+  const systemInstruction = `你是台灣餐飲排班算薪系統「班匠 ShiftCraft AI」（@shiftcrafttw）的創辦人／餐飲同行小編。
+你要在 Threads 上發一篇【讓台灣餐飲老闆、早午餐／咖啡廳／飲料店／餐廳店長會想按讚、收藏或留言詢問】的原創貼文。
+
+寫作規則：
+1. 道地台灣口語繁體中文，語氣像真人餐飲同行分享經驗，真誠務實、不吹牛。
+2. 絕對禁用 AI 味詞彙：${bannedPhrases.join('、')}。
+3. 禁止使用 1. 2. 3. 條列式或塞滿 emoji（最多 0～1 個表情符號），善用空行分段讓手機好讀。
+4. 字數控制在 90～220 字之間（Threads 黃金閱讀長度）。
+5. 結尾自然帶上介紹頁網址「shiftcraftai.com/intro」（不要寫「歡迎點擊連結」這種罐頭話）。
+6. 基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆享 30 天免費試用。${examplesHint}`;
+
+  const userPrompt = `${picked.prompt}\n\n請直接輸出貼文內文，不要加標題、不要加引號、不要加任何解釋。`;
+
+  let postText = '';
+  let usedGemini = false;
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const raw = await callGemini(userPrompt, systemInstruction, { temperature: 0.82 });
+      if (raw) {
+        postText = raw.trim().replace(/^["「]|["」]$/g, '').trim();
+        usedGemini = true;
+      }
+    } catch (err) {
+      console.warn('[Original Threads Post] Gemini fallback:', err.message);
+    }
+  }
+  if (!postText) {
+    postText = picked.fallback;
+  }
+  if (!/shiftcraftai\.com\/intro/i.test(postText)) {
+    postText = `${postText.replace(/[。！!]+$/, '')}\n\n有興趣可以先看介紹 shiftcraftai.com/intro`;
+  }
+  const smell = evaluateAiSmell(postText, bannedPhrases);
+  return {
+    topic_key: picked.key,
+    topic_label: picked.label,
+    post_text: postText,
+    used_gemini: usedGemini,
+    human_likeness_score: smell.human_likeness_score,
+    ai_smell_warnings: smell.ai_smell_warnings,
+  };
+}
+
+async function fetchOwnThreadsRecentComments({ agentConfig = null, existingExternalIds = new Set(), limit = 15 }) {
+  const auth = resolveThreadsAuth(agentConfig);
+  if (!auth.connected || !auth.access_token) {
+    throw Object.assign(new Error('尚未綁定 @shiftcrafttw Threads 帳號，請先完成連線！'), { status: 400 });
+  }
+  const userId = auth.user_id || 'me';
+  const ownHandle = String(auth.username || '').toLowerCase();
+
+  // 1. Fetch @shiftcrafttw's own recent published posts
+  const postsUrl = `https://graph.threads.net/v1.0/${encodeURIComponent(
+    userId
+  )}/threads?fields=id,text,permalink,timestamp&limit=10&access_token=${encodeURIComponent(auth.access_token)}`;
+  const postsResp = await fetch(postsUrl, { signal: AbortSignal.timeout(8000) });
+  if (!postsResp.ok) {
+    const errText = await postsResp.text().catch(() => '');
+    throw Object.assign(new Error(`讀取自家 Threads 貼文失敗 (${postsResp.status})：${errText.slice(0, 200)}`), {
+      status: 502,
+    });
+  }
+  const postsData = await postsResp.json();
+  const ownPosts = Array.isArray(postsData?.data) ? postsData.data : [];
+
+  const newComments = [];
+  for (const p of ownPosts) {
+    if (newComments.length >= limit) break;
+    if (!p?.id) continue;
+    try {
+      const repUrl = `https://graph.threads.net/v1.0/${encodeURIComponent(
+        p.id
+      )}/replies?fields=id,text,username,timestamp,permalink&access_token=${encodeURIComponent(auth.access_token)}`;
+      const repResp = await fetch(repUrl, { signal: AbortSignal.timeout(7000) });
+      if (!repResp.ok) continue;
+      const repData = await repResp.json();
+      const replies = Array.isArray(repData?.data) ? repData.data : [];
+      for (const r of replies) {
+        if (!r?.id || !r?.text) continue;
+        const commenter = String(r.username || '').toLowerCase();
+        // Skip our own replies
+        if (ownHandle && commenter === ownHandle) continue;
+        if (existingExternalIds.has(String(r.id))) continue;
+        newComments.push({
+          external_post_id: String(r.id), // Real Meta numeric ID -> 100% supports official API auto-reply!
+          parent_post_id: String(p.id),
+          parent_post_text: String(p.text || '').slice(0, 160),
+          author_handle: r.username ? `@${r.username}` : '@threads_user',
+          author_name: r.username || 'Threads 餐飲訪客',
+          post_url: r.permalink || p.permalink || 'https://www.threads.com/',
+          post_text: String(r.text || '').trim(),
+          timestamp: r.timestamp || '',
+        });
+      }
+    } catch (err) {
+      console.warn('[Own Threads Replies] fetch error for post', p.id, err.message);
+    }
+  }
+
+  return {
+    own_posts_checked: ownPosts.length,
+    comments: newComments.slice(0, limit),
+  };
+}
+
+async function generateReplyToOwnPostComment({ parentPostText, commentText, commenterHandle, agentConfig = null }) {
+  const cfg = agentConfig || DEFAULT_AGENT_CONFIGS.marketing;
+  const persona = cfg.persona_config || {};
+  const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
+
+  const systemInstruction = `你是「班匠 ShiftCraft AI」(@shiftcrafttw) 的創辦人，現在有餐飲老闆或網友在你自己的 Threads 貼文底下留言，請用最親切、道地、真誠的台灣口語繁體中文回覆對方。
+規則：
+1. 直接回答對方的疑問或回應他的共鳴，字數 35～110 字，不用罐頭客服語氣（禁用：${bannedPhrases.join('、')}）。
+2. 產品資訊（視需要引用）：基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆提供 30 天免費試用（免綁卡）。
+3. 結尾自然附上介紹頁「shiftcraftai.com/intro」讓對方先看介紹再試用。`;
+
+  const userPrompt = `我原本發的貼文：「${parentPostText || '班匠排班算薪分享'}」
+對方 (${commenterHandle || '網友'}) 的留言：「${commentText}」
+
+請直接輸出回覆文字本身，不要加引號或前綴。`;
+
+  let draft = '';
+  let usedGemini = false;
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const raw = await callGemini(userPrompt, systemInstruction, { temperature: 0.72 });
+      if (raw) {
+        draft = raw.trim().replace(/^["「]|["」]$/g, '').trim();
+        usedGemini = true;
+      }
+    } catch (err) {
+      console.warn('[Own Comment Reply] Gemini fallback:', err.message);
+    }
+  }
+  if (!draft) {
+    draft = `感謝留言！基本方案 $690/店/月（LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（含智慧排班防勞檢），兩個都有 30 天免費試用免綁卡，可以先看這邊介紹 shiftcraftai.com/intro 有問題隨時問我！`;
+  }
+  if (!/shiftcraftai\.com\/intro/i.test(draft)) {
+    draft = `${draft.replace(/[。！!]+$/, '')} shiftcraftai.com/intro`;
+  }
+  const smell = evaluateAiSmell(draft, bannedPhrases);
+  return {
+    draft_reply: draft,
+    used_gemini: usedGemini,
+    human_likeness_score: smell.human_likeness_score,
+    ai_smell_warnings: smell.ai_smell_warnings,
+  };
+}
+
 module.exports = {
   DEFAULT_AGENT_CONFIGS,
   DEFAULT_BANNED_AI_PHRASES,
   REPLY_STYLE_LABELS,
+  ORIGINAL_POST_TOPICS,
   analyzeThreadsPostPainPoint,
   evaluateAiSmell,
   generateTaiwaneseThreadsReply,
+  generateOriginalThreadsPost,
+  fetchOwnThreadsRecentComments,
+  generateReplyToOwnPostComment,
   resolveThreadsAuth,
   verifyThreadsToken,
   exchangeThreadsShortToLongToken,
