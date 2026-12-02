@@ -854,17 +854,70 @@
       }
     }
 
-    @media (max-width: 560px) {
+    @media (max-width: 640px) {
+      .container {
+        padding: 0 18px;
+      }
+
+      .navbar-inner {
+        height: 62px;
+        gap: 10px;
+      }
+
+      .brand {
+        font-size: 15px;
+        gap: 8px;
+        white-space: nowrap;
+        min-width: 0;
+      }
+
+      .brand img {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+      }
+
+      .brand-sub {
+        display: none;
+      }
+
+      #nav-cta-app {
+        font-size: 13px;
+        padding: 8px 13px;
+      }
+
+      .btn {
+        max-width: 100%;
+        white-space: normal;
+        text-align: center;
+        line-height: 1.4;
+      }
+
+      .btn-lg {
+        font-size: 15px;
+        padding: 13px 20px;
+      }
+
       .hero {
-        padding: 40px 0 56px;
+        padding: 36px 0 52px;
       }
 
       section {
-        padding: 56px 0;
+        padding: 52px 0;
+      }
+
+      .demo-body {
+        padding: 18px 16px;
+      }
+
+      .shift-row {
+        grid-template-columns: 64px 1fr auto;
+        gap: 8px;
+        padding: 10px;
       }
 
       .calc-card {
-        padding: 22px;
+        padding: 20px;
       }
 
       .calc-metric-grid {
@@ -872,9 +925,11 @@
       }
 
       .cta-box {
-        padding: 40px 22px;
+        padding: 36px 20px;
+        border-radius: 20px;
       }
 
+      .cta-box .btn,
       .hero-actions .btn {
         width: 100%;
       }
@@ -1227,7 +1282,7 @@
             現在進入班匠 ShiftCraft AI 系統，馬上體驗完整 30 天免費試用。看看 AI 排班與 LINE 打卡實際跑起來有多省事。
           </p>
           <a href="https://shiftcraftai.com" class="btn btn-primary btn-lg" id="bottom-cta-app">
-            前往班匠系統開始免費試用（shiftcraftai.com）→
+            前往班匠系統免費試用 30 天 →
           </a>
           <div class="cta-sub">免綁卡 · 支援手機與電腦瀏覽器 · 台灣在地餐飲團隊打造</div>
         </div>
