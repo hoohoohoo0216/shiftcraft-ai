@@ -789,6 +789,159 @@ async function searchThreadsViaGeminiSearch({ keywords, limit = 5 }) {
   };
 }
 
+function decodeHtmlEntities(str) {
+  return String(str || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&#(\d+);/g, (_, dec) => String.fromCodePoint(parseInt(dec, 10)))
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function searchBingRssForThreads(query) {
+  const url = `https://www.bing.com/search?format=rss&cc=TW&setlang=zh-Hant&q=${encodeURIComponent(query)}`;
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
+    },
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!resp.ok) return [];
+  const xml = await resp.text();
+  const items = [];
+  const itemRegex = /<item>([\s\S]*?)<\/item>/gi;
+  let m;
+  while ((m = itemRegex.exec(xml)) !== null) {
+    const block = m[1];
+    const title = decodeHtmlEntities((block.match(/<title>([\s\S]*?)<\/title>/i) || [])[1] || '');
+    const link = decodeHtmlEntities((block.match(/<link>([\s\S]*?)<\/link>/i) || [])[1] || '');
+    const desc = decodeHtmlEntities((block.match(/<description>([\s\S]*?)<\/description>/i) || [])[1] || '');
+    if (!/threads\.(?:net|com)/i.test(link)) continue;
+    const meta = extractThreadsMetaFromUrl(link, desc || title);
+    const cleanTitle = title.replace(/\s*[•·|—-]\s*Threads.*$/i, '').replace(/\s*\(@[^)]+\)\s*$/i, '').trim();
+    const postText = (desc && desc.length >= 16 ? desc : cleanTitle || title).trim();
+    if (postText.length < 8) continue;
+    items.push({
+      external_post_id: meta.external_post_id,
+      author_handle: meta.handle || '@threads_user',
+      author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
+      post_url: link,
+      post_text: postText,
+    });
+  }
+  return items;
+}
+
+async function searchDuckDuckGoForThreads(query) {
+  const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}&kl=tw-tzh`;
+  const resp = await fetch(url, {
+    headers: {
+      'User-Agent':
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+      'Accept-Language': 'zh-TW,zh;q=0.9',
+    },
+    signal: AbortSignal.timeout(7000),
+  });
+  if (!resp.ok) return [];
+  const html = await resp.text();
+  const items = [];
+  const blockRegex = /<div[^>]*class="[^"]*result__body[^"]*"[^>]*>([\s\S]*?)<\/div>\s*<\/div>/gi;
+  let m;
+  while ((m = blockRegex.exec(html)) !== null) {
+    const block = m[1];
+    const aMatch = block.match(/<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i);
+    if (!aMatch) continue;
+    let href = decodeHtmlEntities(aMatch[1]);
+    const uddg = href.match(/[?&]uddg=([^&]+)/);
+    if (uddg) {
+      try {
+        href = decodeURIComponent(uddg[1]);
+      } catch {}
+    }
+    if (!/threads\.(?:net|com)/i.test(href)) continue;
+    const title = decodeHtmlEntities(aMatch[2]);
+    const snipMatch = block.match(/<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>|<div[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/div>/i);
+    const snippet = decodeHtmlEntities((snipMatch && (snipMatch[1] || snipMatch[2])) || '');
+    const meta = extractThreadsMetaFromUrl(href, snippet || title);
+    const postText = (snippet && snippet.length >= 16 ? snippet : title).trim();
+    if (postText.length < 8) continue;
+    items.push({
+      external_post_id: meta.external_post_id,
+      author_handle: meta.handle || '@threads_user',
+      author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
+      post_url: href,
+      post_text: postText,
+    });
+  }
+  return items;
+}
+
+async function searchThreadsViaFreeWebSearch({ keywords, limit = 5 }) {
+  const pool = [...(keywords && keywords.length ? keywords : ['餐飲排班', '算薪水', '加班費', '打卡', '店長日常', '工讀生排班'])];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  const picked = pool.slice(0, 3);
+  const queries = [];
+  for (const kw of picked) {
+    queries.push(`site:threads.net ${kw}`);
+    queries.push(`site:threads.com ${kw}`);
+  }
+
+  const found = [];
+  const seen = new Set();
+
+  // 1. Bing TW RSS (fast, free, zero API key)
+  for (const q of queries) {
+    if (found.length >= limit + 4) break;
+    try {
+      const items = await searchBingRssForThreads(q);
+      for (const it of items) {
+        if (seen.has(it.external_post_id)) continue;
+        seen.add(it.external_post_id);
+        found.push(it);
+      }
+    } catch (err) {
+      console.warn('[Bing RSS Threads Search] error:', err.message);
+    }
+  }
+
+  // 2. DuckDuckGo HTML fallback if still need more results
+  if (found.length < limit) {
+    for (const kw of picked.slice(0, 2)) {
+      if (found.length >= limit + 3) break;
+      try {
+        const items = await searchDuckDuckGoForThreads(`site:threads.net ${kw}`);
+        for (const it of items) {
+          if (seen.has(it.external_post_id)) continue;
+          seen.add(it.external_post_id);
+          found.push(it);
+        }
+      } catch (err) {
+        console.warn('[DDG Threads Search] error:', err.message);
+      }
+    }
+  }
+
+  // Prefer actual /post/ URLs over generic profile pages
+  found.sort((a, b) => {
+    const aPost = /\/post\//i.test(a.post_url) ? 1 : 0;
+    const bPost = /\/post\//i.test(b.post_url) ? 1 : 0;
+    return bPost - aPost;
+  });
+
+  return { posts: found, picked_keywords: picked };
+}
+
 async function patrolThreads({
   agentConfig = DEFAULT_AGENT_CONFIGS.marketing,
   keywords,
@@ -806,12 +959,11 @@ async function patrolThreads({
   ];
 
   let livePosts = [];
-  let sourceMode = 'GEMINI_WEB_SEARCH';
+  let sourceMode = 'PUBLIC_WEB_SEARCH';
   let usedKeywords = activeKeywords;
   let notice = '';
 
-  // 1. If Meta Threads API is connected, try official keyword_search first (works automatically once App Review passes)
-  let metaError = null;
+  // 1. Try Meta Threads official keyword_search if connected (auto-works once App Review is approved)
   if (threadsAuth.connected) {
     try {
       const metaPosts = await searchThreadsLiveApi({
@@ -824,26 +976,34 @@ async function patrolThreads({
         sourceMode = 'THREADS_LIVE_API';
       }
     } catch (err) {
-      metaError = err.message;
-      console.warn('[Threads Patrol] Meta keyword_search unavailable, switching to Gemini Google Search:', err.message);
+      console.warn('[Threads Patrol] Meta keyword_search skipped:', err.message);
     }
   }
 
-  // 2. Use Gemini Google Search Grounding (real public Threads posts, zero Meta App Review needed!)
+  // 2. Primary $0 Free Public Web Search (Bing TW RSS + DuckDuckGo HTML — no billing/quota limits!)
   if (!livePosts.length) {
-    if (!process.env.GEMINI_API_KEY) {
-      throw Object.assign(
-        new Error(metaError || '尚未設定 GEMINI_API_KEY，無法執行公開 Threads 海巡！'),
-        { status: 400 }
-      );
-    }
-    const gRes = await searchThreadsViaGeminiSearch({
+    const webRes = await searchThreadsViaFreeWebSearch({
       keywords: activeKeywords,
-      limit: limit + 3,
+      limit: limit + 4,
     });
-    livePosts = gRes.posts || [];
-    usedKeywords = gRes.picked_keywords || activeKeywords;
-    sourceMode = 'GEMINI_WEB_SEARCH';
+    livePosts = webRes.posts || [];
+    usedKeywords = webRes.picked_keywords || activeKeywords;
+    sourceMode = 'PUBLIC_WEB_SEARCH';
+  }
+
+  // 3. Optional backup: Gemini Google Search Grounding (if paid tier is active and free search returned 0)
+  if (!livePosts.length && process.env.GEMINI_API_KEY) {
+    try {
+      const gRes = await searchThreadsViaGeminiSearch({
+        keywords: activeKeywords,
+        limit: limit + 3,
+      });
+      livePosts = gRes.posts || [];
+      usedKeywords = gRes.picked_keywords || activeKeywords;
+      sourceMode = 'GEMINI_WEB_SEARCH';
+    } catch (err) {
+      console.warn('[Threads Patrol] Gemini Search backup skipped:', err.message);
+    }
   }
 
   const rawPosts = (livePosts || [])
