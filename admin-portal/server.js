@@ -37,7 +37,13 @@ const PORT = Number(process.env.PORT || 8080);
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'shiftcraft2026';
 const AGENT_API_KEY = process.env.AGENT_API_KEY || 'sc_agent_demo_key_change_me';
 const INBOUND_WEBHOOK_SECRET = process.env.INBOUND_WEBHOOK_SECRET || '';
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(24).toString('hex');
+const SESSION_SECRET =
+  process.env.SESSION_SECRET ||
+  crypto
+    .createHash('sha256')
+    .update(`shiftcraft-admin-session-v1:${ADMIN_PASSWORD}:${process.env.SUPABASE_SERVICE_ROLE_KEY || ''}`)
+    .digest('hex');
+const SESSION_TTL_DAYS = Math.max(1, Number(process.env.SESSION_TTL_DAYS || 90));
 
 const store = new Store();
 const mailer = new Mailer();
@@ -54,10 +60,10 @@ app.use('/api/public', (req, res, next) => {
   next();
 });
 
-// Simple HMAC-signed stateless session token (works cleanly across Cloud Run instances if SESSION_SECRET is set)
+// Simple HMAC-signed stateless session token (deterministic across Cloud Run instances/restarts)
 function createSessionToken() {
   const payload = Buffer.from(
-    JSON.stringify({ role: 'admin', exp: Date.now() + 7 * 86400000 })
+    JSON.stringify({ role: 'admin', exp: Date.now() + SESSION_TTL_DAYS * 86400000 })
   ).toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
