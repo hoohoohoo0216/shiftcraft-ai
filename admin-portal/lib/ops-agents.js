@@ -858,16 +858,20 @@ const TIME_RANGE_LABELS = {
 };
 
 function extractRealThreadsTitle(rawTitle) {
-  let t = String(rawTitle || '')
+  const raw = String(rawTitle || '')
     .replace(/\s*[•·|—-]\s*Threads.*$/i, '')
     .trim();
-  // Threads page titles look like: `Author (@handle) on Threads: "actual post..."` or `Author (@handle): "actual post..."`
-  t = t.replace(/^.*?\(@[^)]+\)\s*(?:on Threads)?\s*[:：]\s*/i, '').trim();
-  // Also handle `Author on Threads: "..."` without (@handle)
+  // Check if the title actually contains post text (has `:` or `：` after handle / on Threads)
+  const hasPostColon = /(?:\(@[^)]+\)\s*(?:on Threads)?|on Threads)\s*[:：]\s*\S/i.test(raw);
+  if (!hasPostColon) {
+    // Author-only title like `某早午餐店 (@brunch_tw)` or `Threads 上的 某店家 (@handle)`
+    return { text: '', isAuthorOnly: true };
+  }
+  let t = raw.replace(/^.*?\(@[^)]+\)\s*(?:on Threads)?\s*[:：]\s*/i, '').trim();
   t = t.replace(/^.{1,40}\bon Threads\s*[:：]\s*/i, '').trim();
   t = t.replace(/^["「『“]+|["」』”]+$/g, '').trim();
-  if (/^(log\s*in|threads|登入|註冊)$/i.test(t)) return '';
-  return t;
+  if (/^(log\s*in|threads|登入|註冊)$/i.test(t)) return { text: '', isAuthorOnly: true };
+  return { text: t, isAuthorOnly: false };
 }
 
 function hasTextOverlap(a, b) {
@@ -892,6 +896,12 @@ function tokenizeKeyword(kw) {
 
 const EMPLOYEE_RANT_REGEX =
   /慣老闆|想離職|提離職|要離職|被資遣|奴工|檢舉老闆|檢舉公司|勞工局檢舉|爛公司|爛店長|被扣薪|欠薪|奧客|打工雷店/i;
+const OVERSEAS_REGEX =
+  /大阪|東京|福岡|京都|名古屋|沖繩|北海道|日本|香港|澳門|九龍|新界|尖沙咀|銅鑼灣|旺角|中環|吉隆坡|檳城|新山|馬來西亞|新加坡|上海|北京|廣州|深圳|中國大陸|探店招募|PR案件|インフルエンサー/i;
+const TAIWAN_CITY_REGEX =
+  /台灣|臺灣|台北|臺北|新北|桃園|台中|臺中|台南|臺南|高雄|新竹|苗栗|彰化|南投|雲林|嘉義|屏東|宜蘭|花蓮|台東|臺東|基隆|澎湖|板橋|中壢|逢甲|西門|信義區|大安區|中山區|松山區|內湖|士林|永和|中和|三重|新莊|左營|鼓山|苓雅|三民|中西區|安平|東區|西區|北區|南區/i;
+const MEDIA_SPAM_HANDLE_REGEX =
+  /news|cmoney|ettoday|tvbs|udn|ltn|chinatimes|storm|bnext|managertoday|businessweekly|cw\.com|setn|ebc|nownews|mirrormedia|cna/i;
 
 async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w', apiKey }) {
   const key = apiKey || process.env.SERPER_API_KEY;
@@ -900,7 +910,7 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
   const picked = (
     keywords && keywords.length
       ? keywords
-      : ['試營運 早午餐', '試營運 咖啡廳', '新開幕 餐廳', '誠徵 內場 外場']
+      : ['試營運', '新開幕', '誠徵夥伴', '徵工讀生']
   ).slice(0, 4);
   const found = [];
   const seen = new Set();
@@ -936,39 +946,49 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
       if (!/threads\.(?:net|com)\/[^/]+\/post\//i.test(link)) continue;
 
       const meta = extractThreadsMetaFromUrl(link, item.title || item.snippet || '');
-      // Skip our own account
-      if (/^@?shiftcrafttw$/i.test(meta.handle || '')) continue;
+      const handle = meta.handle || '';
+      // Skip our own account and news/finance media accounts
+      if (/^@?shiftcrafttw$/i.test(handle)) continue;
+      if (MEDIA_SPAM_HANDLE_REGEX.test(handle)) continue;
 
-      const realTitle = extractRealThreadsTitle(item.title);
+      const parsedTitle = extractRealThreadsTitle(item.title);
+      const realTitle = parsedTitle.text;
       const snippet = String(item.snippet || '').trim();
-      if (!realTitle || realTitle.length < 6) continue;
 
-      // Skip employee rants / complaint posts — our target audience is restaurant owners & store accounts!
-      if (EMPLOYEE_RANT_REGEX.test(realTitle)) continue;
-
-      // Verify the ACTUAL post (not Threads' "Related threads" sidebar at the bottom of the page) matches the keyword!
-      const titleLower = realTitle.toLowerCase();
-      const snippetLower = snippet.toLowerCase();
-      const titleMatches = !kwTokens.length || kwTokens.some((tok) => titleLower.includes(tok.toLowerCase()));
-      const snippetOverlapsTitle = hasTextOverlap(realTitle, snippet);
-      const snippetMatches = !kwTokens.length || kwTokens.some((tok) => snippetLower.includes(tok.toLowerCase()));
-
-      // Reject false positives where Google only matched a "Related thread" at the bottom of an unrelated post (e.g., news/finance)
-      if (!titleMatches && !(snippetOverlapsTitle && snippetMatches)) {
-        continue;
+      let postText = '';
+      if (parsedTitle.isAuthorOnly) {
+        // Author-only <title>: use snippet if it matches the keyword and is not an AI-content/related-thread fragment
+        if (!snippet || snippet.length < 10) continue;
+        if (/\bAI content\b/i.test(snippet)) continue;
+        const snippetLower = snippet.toLowerCase();
+        const snippetMatches = !kwTokens.length || kwTokens.some((tok) => snippetLower.includes(tok.toLowerCase()));
+        if (!snippetMatches) continue;
+        postText = snippet;
+      } else {
+        // Post-text <title>: strictly verify against Buffett-style Related-Threads pollution
+        const titleLower = realTitle.toLowerCase();
+        const snippetLower = snippet.toLowerCase();
+        const titleMatches = !kwTokens.length || kwTokens.some((tok) => titleLower.includes(tok.toLowerCase()));
+        const snippetOverlapsTitle = hasTextOverlap(realTitle, snippet);
+        const snippetMatches = !kwTokens.length || kwTokens.some((tok) => snippetLower.includes(tok.toLowerCase()));
+        if (!titleMatches && !(snippetOverlapsTitle && snippetMatches)) continue;
+        postText = snippetOverlapsTitle && snippet.length > realTitle.length ? snippet : realTitle;
       }
 
-      // Only use snippet if it actually overlaps with the real post title; otherwise keep the real post title!
-      const postText =
-        snippetOverlapsTitle && snippet.length > realTitle.length ? snippet : realTitle;
-      if (postText.length < 6 || EMPLOYEE_RANT_REGEX.test(postText)) continue;
+      if (postText.length < 8) continue;
+      // Skip employee rants
+      if (EMPLOYEE_RANT_REGEX.test(postText)) continue;
+      // Skip overseas (Japan, HK, Macau, Malaysia, Singapore, China) & KOL PR agencies unless clearly a Taiwan store
+      if (OVERSEAS_REGEX.test(postText) && !TAIWAN_CITY_REGEX.test(postText)) continue;
+      // Extra guard: if text explicitly says 日本/大阪/東京/香港/澳門 even with 台灣 mentioned (e.g. "歡迎台灣創作者去大阪探店")
+      if (/大阪|東京|福岡|京都|沖繩|香港|澳門|馬來西亞|新加坡|探店招募|PR案件/.test(postText)) continue;
 
       if (seen.has(meta.external_post_id)) continue;
       seen.add(meta.external_post_id);
       found.push({
         external_post_id: meta.external_post_id,
-        author_handle: meta.handle || '@threads_user',
-        author_name: (meta.handle || 'Threads 餐飲店家').replace(/^@/, ''),
+        author_handle: handle || '@threads_user',
+        author_name: (handle || 'Threads 台灣餐飲店家').replace(/^@/, ''),
         post_url: link,
         post_text: postText,
         post_date: String(item.date || '').trim(),
@@ -979,18 +999,16 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
   for (const kw of picked) {
     if (found.length >= targetCount) break;
     const tokens = tokenizeKeyword(kw);
-    const primary = tokens[0] || kw;
-    const rest = tokens.slice(1).join(' ');
-
-    // 1. High-precision: primary keyword in post's actual <title>, secondary words anywhere in post
-    const qPrimary = rest ? `intitle:${primary} ${rest}` : `intitle:${primary}`;
-    await runSerperQuery(`site:threads.com inurl:post ${qPrimary}`, tokens);
+    const excludeOverseas = '-大阪 -東京 -香港 -澳門 -馬來西亞 -新加坡';
+    // 1. Anchor to Taiwan cities + F&B context on threads.com & threads.net
+    const twCities = '(台北 OR 新北 OR 桃園 OR 台中 OR 台南 OR 高雄 OR 新竹 OR 台灣)';
+    await runSerperQuery(`site:threads.com inurl:post ${kw} ${twCities} ${excludeOverseas}`, tokens);
     if (found.length < targetCount) {
-      await runSerperQuery(`site:threads.net inurl:post ${qPrimary}`, tokens);
+      await runSerperQuery(`site:threads.net inurl:post ${kw} ${twCities} ${excludeOverseas}`, tokens);
     }
-    // 2. If still few results, broaden to full post body (still strictly protected by hasTextOverlap against Related-Threads pollution!)
-    if (found.length < Math.min(limit, 6)) {
-      await runSerperQuery(`site:threads.com inurl:post ${kw}`, tokens);
+    // 2. If still under limit, broaden without requiring explicit city name (still filtered for Taiwan & against overseas/rants)
+    if (found.length < Math.min(limit, 8)) {
+      await runSerperQuery(`site:threads.com inurl:post ${kw} ${excludeOverseas}`, tokens);
     }
   }
 
