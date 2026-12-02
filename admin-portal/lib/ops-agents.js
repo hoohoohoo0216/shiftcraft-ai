@@ -824,6 +824,39 @@ const TIME_RANGE_LABELS = {
   '': '不限時間',
 };
 
+function extractRealThreadsTitle(rawTitle) {
+  let t = String(rawTitle || '')
+    .replace(/\s*[•·|—-]\s*Threads.*$/i, '')
+    .trim();
+  // Threads page titles look like: `Author (@handle) on Threads: "actual post..."` or `Author (@handle): "actual post..."`
+  t = t.replace(/^.*?\(@[^)]+\)\s*(?:on Threads)?\s*[:：]\s*/i, '').trim();
+  // Also handle `Author on Threads: "..."` without (@handle)
+  t = t.replace(/^.{1,40}\bon Threads\s*[:：]\s*/i, '').trim();
+  t = t.replace(/^["「『“]+|["」』”]+$/g, '').trim();
+  if (/^(log\s*in|threads|登入|註冊)$/i.test(t)) return '';
+  return t;
+}
+
+function hasTextOverlap(a, b) {
+  const cleanA = String(a || '').replace(/[\s\p{P}]/gu, '').toLowerCase();
+  const cleanB = String(b || '').replace(/[\s\p{P}]/gu, '').toLowerCase();
+  if (cleanA.length < 4 || cleanB.length < 4) return false;
+  const win = cleanA.length >= 8 ? 4 : 3;
+  for (let i = 0; i <= cleanA.length - win; i++) {
+    const sub = cleanA.slice(i, i + win);
+    if (cleanB.includes(sub)) return true;
+  }
+  return false;
+}
+
+function tokenizeKeyword(kw) {
+  return String(kw || '')
+    .trim()
+    .split(/[\s,，、/+]+/)
+    .map((s) => s.replace(/["']/g, '').trim())
+    .filter((s) => s.length >= 2);
+}
+
 async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w', apiKey }) {
   const key = apiKey || process.env.SERPER_API_KEY;
   if (!key) return null;
@@ -833,7 +866,7 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
   const seen = new Set();
   const targetCount = Math.max(limit + 6, 15);
 
-  const runSerperQuery = async (q) => {
+  const runSerperQuery = async (q, kwTokens) => {
     const payload = {
       q,
       gl: 'tw',
@@ -860,12 +893,33 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
     const data = await resp.json();
     for (const item of data.organic || []) {
       const link = String(item.link || '').trim();
-      if (!/threads\.(?:net|com)/i.test(link)) continue;
+      if (!/threads\.(?:net|com)\/[^/]+\/post\//i.test(link)) continue;
+
+      const meta = extractThreadsMetaFromUrl(link, item.title || item.snippet || '');
+      // Skip our own account
+      if (/^@?shiftcrafttw$/i.test(meta.handle || '')) continue;
+
+      const realTitle = extractRealThreadsTitle(item.title);
       const snippet = String(item.snippet || '').trim();
-      const title = String(item.title || '').replace(/\s*[•·|—-]\s*Threads.*$/i, '').trim();
-      const postText = snippet.length >= 10 ? snippet : title;
+      if (!realTitle || realTitle.length < 6) continue;
+
+      // Verify the ACTUAL post (not Threads' "Related threads" sidebar at the bottom of the page) matches the keyword!
+      const titleLower = realTitle.toLowerCase();
+      const snippetLower = snippet.toLowerCase();
+      const titleMatches = !kwTokens.length || kwTokens.some((tok) => titleLower.includes(tok.toLowerCase()));
+      const snippetOverlapsTitle = hasTextOverlap(realTitle, snippet);
+      const snippetMatches = !kwTokens.length || kwTokens.some((tok) => snippetLower.includes(tok.toLowerCase()));
+
+      // Reject false positives where Google only matched a "Related thread" at the bottom of an unrelated post (e.g., news/finance)
+      if (!titleMatches && !(snippetOverlapsTitle && snippetMatches)) {
+        continue;
+      }
+
+      // Only use snippet if it actually overlaps with the real post title; otherwise keep the real post title!
+      const postText =
+        snippetOverlapsTitle && snippet.length > realTitle.length ? snippet : realTitle;
       if (postText.length < 6) continue;
-      const meta = extractThreadsMetaFromUrl(link, postText);
+
       if (seen.has(meta.external_post_id)) continue;
       seen.add(meta.external_post_id);
       found.push({
@@ -881,14 +935,19 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
 
   for (const kw of picked) {
     if (found.length >= targetCount) break;
-    // Prefer real individual posts (/post/) on threads.com & threads.net
-    await runSerperQuery(`site:threads.com inurl:post ${kw}`);
+    const tokens = tokenizeKeyword(kw);
+    const intitleClause = tokens.length
+      ? tokens.map((t) => `intitle:"${t}"`).join(' ')
+      : `intitle:"${kw}"`;
+
+    // 1. High-precision: keyword MUST appear in the Threads post's actual <title> (opening text)
+    await runSerperQuery(`site:threads.com inurl:post ${intitleClause}`, tokens);
     if (found.length < targetCount) {
-      await runSerperQuery(`site:threads.net inurl:post ${kw}`);
+      await runSerperQuery(`site:threads.net inurl:post ${intitleClause}`, tokens);
     }
-    // If strict inurl:post returned very few for this keyword, broaden to full site
-    if (found.length < Math.min(4, limit)) {
-      await runSerperQuery(`site:threads.com ${kw}`);
+    // 2. If multi-word strict intitle returned few results, relax to primary token in intitle + rest anywhere (still verified by overlap)
+    if (found.length < Math.min(4, limit) && tokens.length >= 2) {
+      await runSerperQuery(`site:threads.com inurl:post intitle:"${tokens[0]}" ${tokens.slice(1).join(' ')}`, tokens);
     }
   }
 
