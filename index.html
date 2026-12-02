@@ -666,7 +666,7 @@
 
       sched: {
         viewMode: 'DAY_TIMELINE',
-        selectedDate: '2026-11-28',
+        selectedDate: getTaipeiTodayStr(),
         showOffStaff: true,
         showIssuesPanel: false,
         weeklyRevenue: 0,
@@ -1253,7 +1253,7 @@
       } catch (e) {}
     }
 
-    function applyAccountRecord(acc) {
+    function applyAccountRecord(acc, opts) {
       App.auth.loggedIn = true;
       App.auth.isDemo = false;
       App.auth.authError = '';
@@ -1294,6 +1294,11 @@
       } else if ((!ent.canUseScheduling && App.mainTab === 'SCHED') || (!ent.canUseLeaveApproval && App.mainTab === 'LIFF_LEAVE')) {
         App.mainTab = 'ATTENDANCE';
       }
+      // 真實帳號登入／開啟後台時，排班時間軸一律對齊台北時間「當週」與「今日」
+      if (!opts || !opts.preserveSchedView) {
+        App.sched.weekOffset = 0;
+        App.sched.selectedDate = getTaipeiTodayStr();
+      }
       saveAuthSession();
     }
 
@@ -1309,7 +1314,7 @@
           .maybeSingle();
         if (error) throw error;
         if (data) {
-          applyAccountRecord(data);
+          applyAccountRecord(data, { preserveSchedView: true });
           if (showToast) {
             const ent = getAccountEntitlement();
             App.toast = ent.isExpired
@@ -1388,6 +1393,8 @@
       App.billing.planCode = 'PRO';
       App.billing.storeCount = App.multiStore.stores.length || 2;
       App.multiStore.brandId = DEFAULT_CLOUD_CONFIG.brandId;
+      App.sched.weekOffset = 0;
+      App.sched.selectedDate = '2026-11-28';
       try {
         localStorage.removeItem(AUTH_SESSION_KEY);
         localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(DEFAULT_CLOUD_CONFIG));
@@ -3529,7 +3536,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         if (maxStreak >= 7) {
           hasErr = true;
           issues.push({
-            severity: 'ERROR', law: '勞基法第 36 條 (一例一休禁連七)', empId: emp.id, date: '2026-11-29',
+            severity: 'ERROR', law: '勞基法第 36 條 (一例一休禁連七)', empId: emp.id, date: (weekDays[6] && weekDays[6].date) || getTaipeiTodayStr(),
             title: `${emp.name} 本週連續出勤達 ${maxStreak} 天`,
             fix: 'AI 可自動於週四與週日排入休息日/例假，由多能工莎莉與鄭宇翔補位內場。'
           });
@@ -3562,9 +3569,18 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       const [y, m, d] = String(s || '2026-11-23').split('-').map(Number);
       return new Date(y, (m || 1) - 1, d || 1);
     }
+    function getTaipeiCurrentMondayYmd() {
+      const dt = _parseYmd(getTaipeiTodayStr());
+      const offsetFromMon = (dt.getDay() + 6) % 7; // Mon=0 .. Sun=6
+      dt.setDate(dt.getDate() - offsetFromMon);
+      return _fmtYmd(dt);
+    }
+    function getSchedBaseMondayYmd() {
+      return (App.auth && App.auth.isDemo) ? '2026-11-23' : getTaipeiCurrentMondayYmd();
+    }
     function getVisibleWeekDays() {
       const offset = Number(App.sched && App.sched.weekOffset) || 0;
-      const base = _parseYmd('2026-11-23'); // 週一基準日
+      const base = _parseYmd(getSchedBaseMondayYmd()); // 週一基準日（真實帳號自動對齊本週一）
       base.setDate(base.getDate() + offset * 7);
       const out = [];
       for (let i = 0; i < 7; i++) {
@@ -3584,7 +3600,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
       return out;
     }
     function getMonthCalendarDays(anchorDateStr) {
-      const anchor = _parseYmd(anchorDateStr || App.sched.selectedDate || '2026-11-23');
+      const anchor = _parseYmd(anchorDateStr || App.sched.selectedDate || getTaipeiTodayStr());
       const y = anchor.getFullYear(), m = anchor.getMonth();
       const total = new Date(y, m + 1, 0).getDate();
       const days = [];
@@ -3610,7 +3626,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
     }
     function jumpSchedToDate(dateStr) {
       const target = _parseYmd(dateStr);
-      const base = _parseYmd('2026-11-23');
+      const base = _parseYmd(getSchedBaseMondayYmd());
       const diffDays = Math.floor((target - base) / 86400000);
       App.sched.weekOffset = Math.floor(diffDays / 7);
       App.sched.selectedDate = dateStr;
@@ -4468,7 +4484,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
         const newId = 'emp-' + Date.now();
         const newEmp = { ...JSON.parse(JSON.stringify(f)), id: newId, maxHours: f.type === 'FT' ? 40 : 30, lineName: `${f.name} (${f.type})` };
         App.employees.push(newEmp);
-        FORECASTS.forEach(d => App.sched.shifts.push({ employeeId: newId, date: d.date, shiftCode: 'OFF_REST', station: '', aiReason: '' }));
+        getVisibleWeekDays().forEach(d => App.sched.shifts.push({ employeeId: newId, date: d.date, shiftCode: 'OFF_REST', station: '', aiReason: '' }));
         Object.keys(App.payroll.attByMonth).forEach(mk => {
           const mH = TAIWAN_HOLIDAYS_2026.filter(h => h.monthKey === mk).map(h => h.date);
           App.payroll.attByMonth[mk][newId] = { regH: newEmp.type === 'FT' ? 168 : 90, ot1: 0, ot2: 0, rest1: 0, rest2: 0, holidaysWorked: mH[0] ? [mH[0]] : [], holidayHoursPT: mH[0] ? 7.5 : 0, sickH: 0, personalH: 0, lateM: 0, bonus: Number(newEmp.perfBonus) || 0 };
@@ -6834,7 +6850,7 @@ grant execute on function public.liff_delete_binding(text) to anon, authenticate
                 <button onclick="shiftSchedWeek(-1)" class="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer">◀ 上一週</button>
                 <span class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-800 font-bold mono-num">${weekDays[0].date.slice(0, 4)}/${weekDays[0].shortDate} – ${weekDays[6].shortDate}</span>
                 <button onclick="shiftSchedWeek(1)" class="h-7 px-2.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 font-semibold text-slate-700 cursor-pointer">下一週 ▶</button>
-                ${(Number(App.sched.weekOffset) || 0) !== 0 ? `<button onclick="App.sched.weekOffset=0;App.sched.selectedDate=getVisibleWeekDays()[0].date;render()" class="h-7 px-2.5 rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] font-semibold cursor-pointer">回到本週</button>` : ''}
+                ${(Number(App.sched.weekOffset) || 0) !== 0 ? `<button onclick="App.sched.weekOffset=0;App.sched.selectedDate=(App.auth&&App.auth.isDemo)?getVisibleWeekDays()[0].date:getTaipeiTodayStr();render()" class="h-7 px-2.5 rounded-lg border border-teal-200 bg-teal-50 text-[#0F766E] font-semibold cursor-pointer">回到本週</button>` : ''}
               </div>
               <div class="flex items-center gap-1.5 flex-wrap">
                 <button onclick="if(confirm(tr('確定要將前一週的班表複製到目前顯示的這一週嗎？')))copyPrevWeekSchedule()" class="h-7 px-2.5 rounded-lg border border-teal-200 bg-teal-50 hover:bg-teal-100 text-[#0F766E] font-semibold cursor-pointer">📋 複製前一週</button>
