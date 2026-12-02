@@ -640,11 +640,17 @@ function renderThreadsSubtab(el) {
     <div class="panel" style="margin-bottom:14px;">
       <div class="panel-body" style="padding:12px 16px;display:flex;flex-direction:column;gap:8px;">
         <div class="toolbar" style="margin:0;">
-          <div style="font-weight:600;font-size:13px;">🎯 指定海巡關鍵字、時間範圍與抓取篇數（預設只抓最近 7 天新文！）</div>
+          <div style="font-weight:600;font-size:13px;">🎯 鎖定餐飲老闆／新開幕店家帳號（已自動排除員工抱怨文）</div>
           <button class="btn btn-ghost btn-sm" id="btn-edit-default-kw">✏️ 去設定永久預設關鍵字</button>
         </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span class="cell-sub">一鍵切換目標客群：</span>
+          <button class="btn btn-sm" data-kw-preset="試營運 早午餐, 試營運 咖啡廳, 新開幕 餐廳, 新開幕 飲料店">🎉 新店開幕／試營運</button>
+          <button class="btn btn-sm" data-kw-preset="誠徵 內場 外場, 徵夥伴 早午餐, 徵工讀生 餐飲, 徵人 飲料店">🧑‍🍳 店家徵人中</button>
+          <button class="btn btn-sm" data-kw-preset="餐飲創業, 開店日常, 試營運 火鍋, 試營運 拉麵">🏪 老闆開店日常</button>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="patrol-kw-input" class="input" style="flex:1;min-width:200px;" value="${esc(currentKwText)}" placeholder="例：餐飲業, 餐飲 排班, 算薪水, 加班費" />
+          <input id="patrol-kw-input" class="input" style="flex:1;min-width:200px;" value="${esc(currentKwText)}" placeholder="例：試營運 早午餐, 新開幕 咖啡廳, 誠徵 內場 外場" />
           <select id="patrol-time-range" class="select select-inline" title="只抓取指定時間內的新貼文">
             <option value="qdr:d" ${currentTimeRange === 'qdr:d' ? 'selected' : ''}>過去 24 小時（最新）</option>
             <option value="qdr:w" ${currentTimeRange === 'qdr:w' ? 'selected' : ''}>過去 7 天（推薦）</option>
@@ -691,6 +697,15 @@ function renderThreadsSubtab(el) {
   document.getElementById('patrol-kw-input').oninput = (e) => {
     agentsUiState.patrolKeywordsInput = e.target.value;
   };
+  el.querySelectorAll('[data-kw-preset]').forEach((btn) => {
+    btn.onclick = () => {
+      const preset = btn.dataset.kwPreset || '';
+      const input = document.getElementById('patrol-kw-input');
+      input.value = preset;
+      agentsUiState.patrolKeywordsInput = preset;
+      showToast(`已切換關鍵字組：${preset}（按「🔍 用這組關鍵字海巡」或「💾 存為預設」）`);
+    };
+  });
   document.getElementById('patrol-time-range').onchange = (e) => {
     agentsUiState.patrolTimeRange = e.target.value;
   };

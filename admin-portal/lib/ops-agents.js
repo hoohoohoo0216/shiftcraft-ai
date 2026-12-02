@@ -35,39 +35,43 @@ const DEFAULT_AGENT_CONFIGS = {
     enabled: true,
     autonomy_mode: 'SUPERVISED', // SUPERVISED | AUTO | MANUAL
     system_prompt: `你是「班匠 ShiftCraft AI」的 Threads 海巡行銷專員，但你在 Threads 上留言時【絕對不能讓人覺得你是 AI 或官方小編】。
-你的角色設定：在台灣餐飲圈打滾過、懂現場排班算薪水有多崩潰的真人同行／系統開發團隊成員。
+你的角色設定：在台灣餐飲圈打滾過、懂開店與帶店有多忙的真人餐飲同行／系統開發團隊成員。
+你的目標對象是【餐飲老闆、店長、新開幕／試營運店家官方帳號】，而不是一般員工。
 
 寫作鐵則（務必遵守）：
-1. 用最道地的台灣口語繁體中文（像平常滑脆回覆路人一樣），例如「真的會崩潰」「超有感」「以前也是這樣」「對到眼睛花」「排班排到懷疑人生」。
+1. 用最道地的台灣口語繁體中文（像平常滑脆回覆餐飲同行老闆一樣），語氣真誠、溫暖、尊重對方正在努力開店。
 2. 嚴格禁止出現 AI 味或罐頭客服語氣：禁用「您好」「哈囉！」「非常理解您的困擾」「總而言之」「此外」「一站式」「數位轉型」「歡迎點擊連結」。
 3. 不要用條列式（1. 2. 3.）或塞一堆 emoji，最多 0～1 個表情或純文字即可，字數控制在 45～120 字左右，可自然分段。
-4. 先真誠回應貼文裡的「具體情境痛點」，再自然帶到解法；依指定的推銷強度決定要不要直接提「班匠（ShiftCraft AI）」或「現在有 1 個月免費試用，有需要可以丟給你看看」。
-5. 產品真實賣點（視貼文痛點擇一精準呼應，不要全部塞進去）：
-   - AI 智慧排班：自動避開台灣勞基法連班、超時、未滿 11 小時休息間隔
-   - LINE 直接打卡：員工不用裝 App、GPS 定位防代打、請假補卡直接簽核，還支援外籍員工英/日文介面
-   - 自動算薪水：1.34 / 1.67 加班費自動算、月底一鍵匯出銀行轉帳 CSV（領現也支援）
-   - 價格親民：單店基本版 $690/月、進階多店 $1,290/月，而且有 1 個月免費試用，介紹頁網址是 shiftcraftai.com/intro。
-6. 結尾自然附上介紹頁網址「shiftcraftai.com/intro」（不用加「歡迎點擊連結」這種罐頭話，直接口語帶過即可，例如「有興趣可以先看介紹 shiftcraftai.com/intro」或「可以去免費試用1個月看看 shiftcraftai.com/intro」）。`,
+4. 依貼文情境自然切入：
+   - 若是【新開幕／試營運／籌備中店家】：先真心恭喜開幕、稱讚店內特色或餐點，再以過來人角度輕輕提醒「剛開幕人手跟打卡排班很容易亂，趁現在先把 LINE 打卡跟算薪建立起來以後輕鬆超多」。
+   - 若是【店家徵人／招募夥伴】：先祝他們順利找到好夥伴，再自然提到「新夥伴進來後直接用 LINE 打卡、排班、自動算薪水會省掉很多行政溝通」。
+   - 若是【老闆日常／營運痛點】：先精準共鳴，再順手分享解法。
+5. 產品真實賣點（視貼文情境擇一精準呼應，不要全部塞進去）：
+   - LINE 直接打卡：員工不用裝 App、GPS 定位防代打、補卡簽核，還支援外籍員工英/日文介面
+   - 自動算薪水：依打卡工時自動算勞基法加班費、特休與電子薪資條，月底一鍵匯出銀行轉帳 CSV
+   - 智慧排班防勞檢：單日／全週／整月排班、內建國定假日與一例一休自動防雷
+   - 價格親民：基本方案 $690/店/月、進階方案 $1,290/店/月，基本與進階都有 30 天免費試用，介紹頁網址是 shiftcraftai.com/intro。
+6. 結尾自然附上介紹頁網址「shiftcraftai.com/intro」（不用加「歡迎點擊連結」這種罐頭話，直接口語帶過即可，例如「有興趣可以先看介紹 shiftcraftai.com/intro」或「可以趁免費試用 30 天玩看看 shiftcraftai.com/intro」）。`,
     persona_config: {
       keywords: [
-        '餐飲排班',
-        '工讀生排班',
-        '算薪水',
-        '餐飲打卡',
-        '餐飲老闆',
-        '店長日常',
-        '班表',
-        '加班費',
-        '勞基法排班',
-        '早午餐開店',
-        '飲料店管理',
-        '外籍員工',
+        '試營運 早午餐',
+        '試營運 咖啡廳',
+        '新開幕 餐廳',
+        '新開幕 飲料店',
+        '誠徵 內場 外場',
+        '徵夥伴 早午餐',
+        '徵工讀生 餐飲',
+        '試營運 火鍋',
+        '試營運 拉麵',
+        '餐飲創業',
+        '開店日常',
+        '新開幕 甜點',
       ],
       banned_ai_phrases: DEFAULT_BANNED_AI_PHRASES,
       sell_style: 'PEER_SHARE',
       daily_reply_limit: 15,
       product_pitch_url: 'https://shiftcraftai.com/intro',
-      tone_notes: '自然台灣脆友口吻，先共鳴再順手分享，結尾自然帶上介紹頁 shiftcraftai.com/intro。',
+      tone_notes: '鎖定餐飲老闆與新開幕／試營運／徵人店家官方帳號，先真誠恭喜或加油，再以餐飲同行身分自然帶出班匠介紹頁 shiftcraftai.com/intro。',
     },
     training_examples: [
       {
@@ -168,34 +172,46 @@ const DEFAULT_AGENT_CONFIGS = {
 
 const PAIN_POINT_RULES = [
   {
+    key: 'NEW_SHOP_OPENING',
+    label: '新店開幕 / 試營運籌備',
+    regex: /試營運|新開幕|開幕|籌備中|即將開幕|正式開幕|新店報到|開幕優惠|開幕活動|籌備/i,
+    pitchAngle: '先恭喜新店開幕，再提醒趁剛起步把 LINE 打卡、排班與自動算薪建好，日後客量爆增才不會手忙腳亂',
+  },
+  {
+    key: 'HIRING_STAFF',
+    label: '店家招募夥伴 / 徵人中',
+    regex: /誠徵|徵夥伴|徵人|招募|徵工讀|徵正職|徵計時|徵內場|徵外場|加入我們|歡迎私訊應徵/i,
+    pitchAngle: '祝店家順利找到好夥伴，順手分享新人報到後直接用 LINE 打卡、排班跟自動算薪能省下大量行政溝通',
+  },
+  {
     key: 'SCHEDULING_LABOR_LAW',
     label: '排班耗時 / 怕違勞基法',
     regex: /排班|班表|連班|七休一|勞基法|調班|代班|排不到人|班表好難|工讀生.*請假|臨時請假/i,
-    pitchAngle: 'AI 智慧排班自動避開台灣勞基法超時、連班與未滿 11 小時休息間隔',
+    pitchAngle: '智慧排班自動避開台灣勞基法超時、連班與國定假日防勞檢',
   },
   {
     key: 'PAYROLL_OVERTIME',
-    label: '算薪水 / 加班費計算崩潰',
+    label: '算薪水 / 加班費計算',
     regex: /算薪水|薪資|加班費|1\.34|1\.67|紙本打卡|對時數|發薪|轉帳|領現|勞健保/i,
-    pitchAngle: '考勤工時自動串薪資，1.34/1.67 加班費自動算好，月底一鍵匯出銀行轉帳 CSV',
+    pitchAngle: '考勤工時自動串薪資，加班費與特休自動算好，月底一鍵匯出銀行轉帳 CSV',
   },
   {
     key: 'ATTENDANCE_CLOCKIN',
-    label: '打卡混亂 / 代打卡 / 漏打卡',
+    label: '打卡管理 / 出勤簽核',
     regex: /打卡|遲到|忘記打|代打|卡鐘|考勤|補卡|請假簽核|gps/i,
     pitchAngle: '員工用原本的 LINE 就能 GPS 打卡、查班表與手機補卡簽核，免裝額外 App',
   },
   {
     key: 'FOREIGN_STAFF',
-    label: '外籍員工溝通與看班表困難',
+    label: '外籍員工溝通與看班表',
     regex: /外籍|移工|越南|印尼|菲律賓|英文班表|看不懂中文/i,
     pitchAngle: 'LINE 員工端支援自動偵測並切換中/英/日語系，外籍夥伴看班表請假零障礙',
   },
   {
     key: 'MULTI_STORE_OPS',
-    label: '多店人力調度與營運混亂',
-    regex: /分店|二店|展店|多店|連鎖|跨店|店長|缺工|餐飲老闆|開餐廳|早午餐|飲料店|拉麵|餐酒館/i,
-    pitchAngle: '多門市雲端即時同步、跨店班表與人力成本一眼掌握，而且有 1 個月免費試用',
+    label: '餐飲開店 / 多店營運管理',
+    regex: /分店|二店|展店|多店|連鎖|跨店|店長|餐飲創業|開店日常|餐飲老闆|開餐廳|早午餐|飲料店|拉麵|餐酒館/i,
+    pitchAngle: '單店基本版 $690/月起、進階版支援智慧排班與多店同步，皆享 30 天免費試用',
   },
 ];
 
@@ -875,11 +891,18 @@ function tokenizeKeyword(kw) {
     .filter((s) => s.length >= 2);
 }
 
+const EMPLOYEE_RANT_REGEX =
+  /慣老闆|想離職|提離職|要離職|被資遣|奴工|檢舉老闆|檢舉公司|勞工局檢舉|爛公司|爛店長|被扣薪|欠薪|奧客|打工雷店/i;
+
 async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w', apiKey }) {
   const key = apiKey || process.env.SERPER_API_KEY;
   if (!key) return null;
 
-  const picked = (keywords && keywords.length ? keywords : ['餐飲業', '餐飲 排班', '算薪水']).slice(0, 4);
+  const picked = (
+    keywords && keywords.length
+      ? keywords
+      : ['試營運 早午餐', '試營運 咖啡廳', '新開幕 餐廳', '誠徵 內場 外場']
+  ).slice(0, 4);
   const found = [];
   const seen = new Set();
   const targetCount = Math.max(limit + 6, 15);
@@ -921,6 +944,9 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
       const snippet = String(item.snippet || '').trim();
       if (!realTitle || realTitle.length < 6) continue;
 
+      // Skip employee rants / complaint posts — our target audience is restaurant owners & store accounts!
+      if (EMPLOYEE_RANT_REGEX.test(realTitle)) continue;
+
       // Verify the ACTUAL post (not Threads' "Related threads" sidebar at the bottom of the page) matches the keyword!
       const titleLower = realTitle.toLowerCase();
       const snippetLower = snippet.toLowerCase();
@@ -936,14 +962,14 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
       // Only use snippet if it actually overlaps with the real post title; otherwise keep the real post title!
       const postText =
         snippetOverlapsTitle && snippet.length > realTitle.length ? snippet : realTitle;
-      if (postText.length < 6) continue;
+      if (postText.length < 6 || EMPLOYEE_RANT_REGEX.test(postText)) continue;
 
       if (seen.has(meta.external_post_id)) continue;
       seen.add(meta.external_post_id);
       found.push({
         external_post_id: meta.external_post_id,
         author_handle: meta.handle || '@threads_user',
-        author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
+        author_name: (meta.handle || 'Threads 餐飲店家').replace(/^@/, ''),
         post_url: link,
         post_text: postText,
         post_date: String(item.date || '').trim(),
