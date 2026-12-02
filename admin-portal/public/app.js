@@ -160,6 +160,7 @@ async function switchTab(tab) {
 
   const titles = {
     overview: '總覽',
+    agents: 'AI 營運團隊指揮中心（行銷 / 客服 / 工程師）',
     accounts: '客戶帳號管理',
     subscriptions: '訂閱與升級紀錄',
     inbox: '客服與問題檔案（Email + AI 客服）',
@@ -173,6 +174,7 @@ async function switchTab(tab) {
 
   try {
     if (tab === 'overview') await loadOverview();
+    if (tab === 'agents') await loadAgentsHub();
     if (tab === 'accounts') await loadAccounts();
     if (tab === 'subscriptions') await loadSubscriptions();
     if (tab === 'inbox') await loadInbox();
@@ -187,7 +189,7 @@ async function switchTab(tab) {
           <div style="color:var(--danger-text);font-weight:600;margin-bottom:8px;">錯誤訊息：${esc(err.message)}</div>
           <div class="cell-sub" style="line-height:1.7;">
             常見原因：<br/>
-            1. 尚未在 Supabase SQL Editor 執行 <code>admin-portal/supabase-admin-schema.sql</code> 建立管理系統資料表。<br/>
+            1. 尚未在 Supabase SQL Editor 執行最新 <code>admin-portal/supabase-admin-schema.sql</code> 建立管理系統與 AI Agent 資料表。<br/>
             2. Cloud Run 的 <code>SUPABASE_SERVICE_ROLE_KEY</code> 貼成了 <code>anon / publishable</code> key（請確認使用 <code>service_role</code> 或 <code>sb_secret_...</code>）。
           </div>
         </div>
@@ -213,14 +215,22 @@ async function loadOverview() {
   state.overview = data;
   updateInboxBadge(data.kpi.openTickets);
 
+  const agSum = data.agentSummary || {};
+  if (typeof updateAgentsBadge === 'function') {
+    updateAgentsBadge((agSum.pendingApprovalTasks || 0) + (agSum.queuedTasks || 0) + (agSum.pendingLeads || 0));
+  }
+
   document.getElementById('topbar-actions').innerHTML = `
+    <button class="btn" id="btn-quick-agents">🤖 進入 AI 營運指揮中心</button>
     <button class="btn" id="btn-quick-sub">記錄訂閱 / 升級</button>
     <button class="btn btn-primary" id="btn-quick-add">+ 新增客戶帳號</button>
   `;
+  document.getElementById('btn-quick-agents').onclick = () => switchTab('agents');
   document.getElementById('btn-quick-add').onclick = () => openCreateAccountModal();
   document.getElementById('btn-quick-sub').onclick = () => openSubscribeModal();
 
   const k = data.kpi;
+  const agList = agSum.agents || [];
   const container = document.getElementById('content-container');
   container.innerHTML = `
     <div class="kpi-grid">
@@ -245,6 +255,37 @@ async function loadOverview() {
         <div class="kpi-sub">包含未結案對話串</div>
       </div>
     </div>
+
+    ${
+      agList.length
+        ? `<div class="panel" style="margin-bottom:20px;">
+            <div class="panel-header">
+              <h2 class="panel-title">🤖 AI 營運團隊即時狀態（行銷 · 客服 · 工程師）</h2>
+              <div class="toolbar-group">
+                <button class="btn btn-sm" id="ov-open-threads">🧵 Threads 待審 (${agSum.pendingLeads || 0})</button>
+                <button class="btn btn-sm" id="ov-open-eng">🛠️ 工程任務 (${agSum.engineerOpenTasks || 0})</button>
+                <button class="btn btn-sm btn-primary" id="ov-open-hub">管理所有 Agent 任務</button>
+              </div>
+            </div>
+            <div class="panel-body" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+              ${agList
+                .map((ag) => {
+                  const icon = ag.agent_key === 'marketing' ? '📣' : ag.agent_key === 'support' ? '🎧' : '🛠️';
+                  return `
+                    <div class="template-card" style="margin:0;cursor:pointer;" data-ov-agent="${esc(ag.agent_key)}">
+                      <div class="toolbar" style="margin-bottom:6px;">
+                        <strong>${icon} ${esc(ag.display_name)}</strong>
+                        <span class="badge ${ag.enabled ? 'badge-ok' : 'badge-neutral'}">${ag.enabled ? '運作中' : '已暫停'}</span>
+                      </div>
+                      <div class="cell-sub" style="margin-bottom:6px;">${esc(ag.role_title)}</div>
+                      <div class="cell-sub">進行中／待審任務：<strong>${ag.active_tasks || 0}</strong> 筆</div>
+                    </div>`;
+                })
+                .join('')}
+            </div>
+          </div>`
+        : ''
+    }
 
     <div class="two-col">
       <div class="panel">
@@ -322,6 +363,34 @@ async function loadOverview() {
 
   document.getElementById('link-all-subs').onclick = () => switchTab('subscriptions');
   document.getElementById('link-all-inbox').onclick = () => switchTab('inbox');
+  const ovThreads = document.getElementById('ov-open-threads');
+  if (ovThreads) {
+    ovThreads.onclick = () => {
+      agentsUiState.subtab = 'threads';
+      switchTab('agents');
+    };
+  }
+  const ovEng = document.getElementById('ov-open-eng');
+  if (ovEng) {
+    ovEng.onclick = () => {
+      agentsUiState.subtab = 'engineer';
+      switchTab('agents');
+    };
+  }
+  const ovHub = document.getElementById('ov-open-hub');
+  if (ovHub) {
+    ovHub.onclick = () => {
+      agentsUiState.subtab = 'tasks';
+      switchTab('agents');
+    };
+  }
+  container.querySelectorAll('[data-ov-agent]').forEach((card) => {
+    card.onclick = () => {
+      const k = card.dataset.ovAgent;
+      agentsUiState.subtab = k === 'marketing' ? 'threads' : k === 'engineer' ? 'engineer' : 'tasks';
+      switchTab('agents');
+    };
+  });
   container.querySelectorAll('[data-open-thread]').forEach((el) => {
     el.onclick = () => {
       state.activeThreadId = el.dataset.openThread;
@@ -821,14 +890,15 @@ async function loadTracker() {
               <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-bottom:16px;">
                 ${(activeReport.pain_points || [])
                   .map(
-                    (p) => `
+                    (p, idx) => `
                   <div class="template-card" style="margin:0;">
                     <div class="toolbar" style="margin-bottom:6px;">
                       <strong>${esc(p.label)}</strong>
                       <span class="badge ${String(p.priority).startsWith('P0') ? 'badge-danger' : String(p.priority).startsWith('P1') ? 'badge-warn' : 'badge-info'}">${esc(p.priority)}</span>
                     </div>
                     <div class="cell-sub" style="margin-bottom:6px;">影響客戶：${esc((p.affected_brands || []).join('、'))}（${p.count} 筆）</div>
-                    <div style="font-size:13px;margin-bottom:6px;"><strong>建議改進：</strong>${esc(p.recommended_fix)}</div>
+                    <div style="font-size:13px;margin-bottom:10px;"><strong>建議改進：</strong>${esc(p.recommended_fix)}</div>
+                    <button class="btn btn-sm" data-report-handoff="${idx}">🛠️ 派工給工程師 Agent</button>
                   </div>`
                   )
                   .join('')}
@@ -840,6 +910,28 @@ async function loadTracker() {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-report-handoff]').forEach((btn) => {
+    btn.onclick = async () => {
+      if (!activeReport) return;
+      const idx = Number(btn.dataset.reportHandoff);
+      btn.disabled = true;
+      btn.textContent = '轉派並診斷中…';
+      try {
+        await api(`/api/v1/agent/reports/${encodeURIComponent(activeReport.id)}/handoff-engineer`, {
+          method: 'POST',
+          body: JSON.stringify({ pain_point_index: idx, auto_analyze: true }),
+        });
+        showToast('已派工給工程師 Agent 並完成初步技術診斷！');
+        agentsUiState.subtab = 'engineer';
+        switchTab('agents');
+      } catch (err) {
+        showToast(err.message);
+        btn.disabled = false;
+        btn.textContent = '🛠️ 派工給工程師 Agent';
+      }
+    };
+  });
 
   container.querySelectorAll('[data-open-brand]').forEach((btn) => {
     btn.onclick = () => {
@@ -907,6 +999,7 @@ async function renderThreadDetail(threadId) {
         </div>
         <div class="toolbar-group">
           ${badgeHtml(STATUS_BADGE, last.status)}
+          <button class="btn btn-sm" id="btn-handoff-eng" title="將此客戶問題轉派給工程師 Agent 排查修改系統">🛠️ 轉派工程師</button>
           ${
             last.status !== 'RESOLVED'
               ? `<button class="btn btn-sm" id="btn-mark-resolved">標記結案</button>`
@@ -945,19 +1038,63 @@ async function renderThreadDetail(threadId) {
       </div>
 
       <form class="reply-box" id="reply-form">
-        <textarea id="reply-text" class="textarea" rows="3" placeholder="輸入回覆內容…" required></textarea>
+        <textarea id="reply-text" class="textarea" rows="3" placeholder="輸入回覆內容…（或點右下角讓客服 Agent 幫你擬草稿）" required></textarea>
         <div class="toolbar" style="margin:0;">
           <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--text-secondary);cursor:pointer;">
             <input id="reply-resolve" type="checkbox" checked />
             寄出後自動標記為已結案
           </label>
-          <button type="submit" class="btn btn-primary btn-sm">寄出回覆</button>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-sm" id="btn-ai-draft-reply">🤖 客服 Agent 擬草稿</button>
+            <button type="submit" class="btn btn-primary btn-sm">寄出回覆</button>
+          </div>
         </div>
       </form>
     `;
 
     const scroll = document.getElementById('messages-scroll');
     scroll.scrollTop = scroll.scrollHeight;
+
+    const btnHandoffEng = document.getElementById('btn-handoff-eng');
+    if (btnHandoffEng) {
+      btnHandoffEng.onclick = async () => {
+        btnHandoffEng.disabled = true;
+        btnHandoffEng.textContent = '轉派診斷中…';
+        try {
+          await api(`/api/v1/emails/threads/${encodeURIComponent(threadId)}/handoff-engineer`, {
+            method: 'POST',
+            body: JSON.stringify({ auto_analyze: true }),
+          });
+          showToast('已轉派給工程師 Agent 並產出技術診斷方案！');
+          agentsUiState.subtab = 'engineer';
+          switchTab('agents');
+        } catch (err) {
+          showToast(err.message);
+          btnHandoffEng.disabled = false;
+          btnHandoffEng.textContent = '🛠️ 轉派工程師';
+        }
+      };
+    }
+
+    const btnAiDraft = document.getElementById('btn-ai-draft-reply');
+    if (btnAiDraft) {
+      btnAiDraft.onclick = async () => {
+        btnAiDraft.disabled = true;
+        btnAiDraft.textContent = '撰寫中…';
+        try {
+          const draft = await api(`/api/v1/emails/threads/${encodeURIComponent(threadId)}/ai-draft`, {
+            method: 'POST',
+          });
+          document.getElementById('reply-text').value = draft.reply || '';
+          showToast('客服 Agent 已擬好回覆草稿，確認後即可寄出！');
+        } catch (err) {
+          showToast(err.message);
+        } finally {
+          btnAiDraft.disabled = false;
+          btnAiDraft.textContent = '🤖 客服 Agent 擬草稿';
+        }
+      };
+    }
 
     const btnRes = document.getElementById('btn-mark-resolved');
     if (btnRes) {

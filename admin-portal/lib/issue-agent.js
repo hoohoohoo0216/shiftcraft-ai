@@ -59,7 +59,7 @@ function buildFallbackReply(question, account, classification) {
   return kb[cat] || kb.OTHER;
 }
 
-async function callGemini(prompt, systemInstruction) {
+async function callGemini(prompt, systemInstruction, { temperature = 0.3 } = {}) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
@@ -71,7 +71,7 @@ async function callGemini(prompt, systemInstruction) {
     body: JSON.stringify({
       system_instruction: { parts: [{ text: systemInstruction }] },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.3 },
+      generationConfig: { temperature },
     }),
   });
   if (!resp.ok) {
@@ -82,12 +82,25 @@ async function callGemini(prompt, systemInstruction) {
   return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
 }
 
-async function answerCustomerQuestion({ question, history = [], account = null }) {
+async function answerCustomerQuestion({ question, history = [], account = null, agentConfig = null }) {
   const fallbackCls = classifyIssue(question);
-  const sysPrompt = `你是「班匠 ShiftCraft AI（餐飲排班與考勤系統）」的專業 AI 客服機器人。
-請使用繁體中文、親切簡潔地回答客戶的操作與方案問題。
-客戶背景：品牌「${account?.company_name || '訪客'}」、方案「${account?.plan_code || '未知'}」、狀態「${account?.sub_status || '未知'}」、門市上限 ${account?.max_stores || 1} 店。
-若遇到系統 Bug、金流帳務確認、或需要人工調整權限的問題，請先安撫並告知已建檔轉交專人追蹤。`;
+  const basePrompt =
+    agentConfig?.system_prompt ||
+    `你是「班匠 ShiftCraft AI（台灣餐飲排班與考勤系統）」的專業 AI 客服專員。
+請使用自然親切的台灣繁體中文簡潔回答客戶的操作與方案問題。
+若遇到系統 Bug、金流帳務確認、或需要人工調整權限的問題，請先安撫並告知已建檔轉交工程／客服專人追蹤。`;
+  const knowledgeAddendum = agentConfig?.persona_config?.knowledge_addendum
+    ? `\n\n補充知識與最新公告：\n${agentConfig.persona_config.knowledge_addendum}`
+    : '';
+  const examples = Array.isArray(agentConfig?.training_examples)
+    ? agentConfig.training_examples.filter((e) => e.type === 'GOOD').slice(0, 4)
+    : [];
+  const examplesBlock = examples.length
+    ? `\n\n回覆風格示範：\n${examples.map((e) => `客戶問：「${e.post_text}」\n理想回覆：「${e.reply_text}」`).join('\n---\n')}`
+    : '';
+
+  const sysPrompt = `${basePrompt}${knowledgeAddendum}${examplesBlock}
+客戶背景：品牌「${account?.company_name || '訪客'}」、方案「${account?.plan_code || '未知'}」、狀態「${account?.sub_status || '未知'}」、門市上限 ${account?.max_stores || 1} 店。`;
 
   const historyText = history
     .slice(-6)
@@ -367,6 +380,7 @@ async function generateImprovementReport(allMessages, { periodLabel = '全部期
 module.exports = {
   ISSUE_CATEGORIES,
   SEVERITY_LABEL,
+  callGemini,
   classifyIssue,
   answerCustomerQuestion,
   computeIssueAnalytics,

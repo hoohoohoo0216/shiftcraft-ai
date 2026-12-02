@@ -99,12 +99,78 @@ create table if not exists public.shiftcraft_audit_logs (
 
 create index if not exists idx_sc_audit_created on public.shiftcraft_audit_logs (created_at desc);
 
+-- 6. AI 營運團隊設定與訓練資料表（行銷 Agent / 客服 Agent / 工程師 Agent）
+create table if not exists public.shiftcraft_agent_configs (
+  agent_key text primary key,            -- marketing | support | engineer
+  display_name text not null,
+  role_title text not null default '',
+  enabled boolean not null default true,
+  autonomy_mode text not null default 'SUPERVISED', -- SUPERVISED | AUTO | MANUAL
+  system_prompt text not null default '',
+  persona_config jsonb not null default '{}'::jsonb,
+  training_examples jsonb not null default '[]'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- 7. AI Agent 統一任務與跨 Agent 交接單表
+create table if not exists public.shiftcraft_agent_tasks (
+  id uuid primary key default gen_random_uuid(),
+  agent_key text not null,               -- marketing | support | engineer
+  task_type text not null default 'CUSTOM', -- THREADS_PATROL | THREADS_REPLY | SUPPORT_REPLY | IMPROVEMENT_REPORT | ENGINEERING_FIX | ENGINEERING_FEATURE | CUSTOM
+  title text not null,
+  description text not null default '',
+  priority text not null default 'MEDIUM', -- HIGH | MEDIUM | LOW
+  status text not null default 'QUEUED',   -- QUEUED | RUNNING | AWAITING_APPROVAL | APPROVED | IN_PROGRESS | COMPLETED | REJECTED | FAILED
+  source_type text not null default 'MANUAL', -- MANUAL | AGENT_HANDOFF | SUPPORT_THREAD | IMPROVEMENT_REPORT | THREADS_LEAD
+  source_ref text not null default '',
+  handoff_from text not null default '',
+  input_payload jsonb not null default '{}'::jsonb,
+  output_payload jsonb not null default '{}'::jsonb,
+  human_feedback text not null default '',
+  created_by text not null default 'admin',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_sc_agent_tasks_agent on public.shiftcraft_agent_tasks (agent_key, status, created_at desc);
+create index if not exists idx_sc_agent_tasks_created on public.shiftcraft_agent_tasks (created_at desc);
+
+-- 8. 行銷 Agent Threads 海巡貼文與推銷回覆佇列表
+create table if not exists public.shiftcraft_marketing_leads (
+  id uuid primary key default gen_random_uuid(),
+  platform text not null default 'THREADS',
+  external_post_id text not null default '',
+  post_url text not null default '',
+  author_handle text not null default '',
+  author_name text not null default '',
+  post_text text not null,
+  matched_keywords jsonb not null default '[]'::jsonb,
+  detected_pain_point text not null default '',
+  pain_summary text not null default '',
+  relevance_score integer not null default 75,
+  reply_style text not null default 'SOFT_EMPATHY', -- SOFT_EMPATHY | PEER_SHARE | DIRECT_INTRO
+  draft_reply text not null default '',
+  human_likeness_score integer not null default 88,
+  ai_smell_warnings jsonb not null default '[]'::jsonb,
+  status text not null default 'PENDING_REVIEW',    -- PENDING_REVIEW | APPROVED | POSTED | SKIPPED | REPLIED_BACK
+  published_reply_id text not null default '',
+  posted_at timestamptz,
+  notes text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_sc_mkt_leads_status on public.shiftcraft_marketing_leads (status, created_at desc);
+
 -- RLS 保護（僅允許透過後端 Service Role Key 存取）並明確授予 service_role 完整權限
 alter table public.shiftcraft_subscription_events enable row level security;
 alter table public.shiftcraft_support_emails enable row level security;
 alter table public.shiftcraft_improvement_reports enable row level security;
 alter table public.shiftcraft_email_templates enable row level security;
 alter table public.shiftcraft_audit_logs enable row level security;
+alter table public.shiftcraft_agent_configs enable row level security;
+alter table public.shiftcraft_agent_tasks enable row level security;
+alter table public.shiftcraft_marketing_leads enable row level security;
 
 grant usage on schema public to service_role;
 grant all on table public.shiftcraft_accounts to service_role;
@@ -113,6 +179,9 @@ grant all on table public.shiftcraft_support_emails to service_role;
 grant all on table public.shiftcraft_improvement_reports to service_role;
 grant all on table public.shiftcraft_email_templates to service_role;
 grant all on table public.shiftcraft_audit_logs to service_role;
+grant all on table public.shiftcraft_agent_configs to service_role;
+grant all on table public.shiftcraft_agent_tasks to service_role;
+grant all on table public.shiftcraft_marketing_leads to service_role;
 
 -- 預設自動寄信模板（若尚未建立）
 insert into public.shiftcraft_email_templates (template_key, name, subject, body_text, enabled)

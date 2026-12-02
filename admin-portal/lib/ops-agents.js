@@ -1,0 +1,1027 @@
+const crypto = require('crypto');
+const { callGemini } = require('./issue-agent');
+
+const DEFAULT_BANNED_AI_PHRASES = [
+  '您好',
+  '哈囉！',
+  '太棒了',
+  '非常理解',
+  '作為一個',
+  '總而言之',
+  '此外',
+  '值得一提的是',
+  '推薦您使用',
+  '歡迎點擊',
+  '免費體驗連結',
+  '高效解決',
+  '一站式',
+  '數位轉型',
+  '🚀',
+  '✨',
+  '🎉',
+];
+
+const REPLY_STYLE_LABELS = {
+  SOFT_EMPATHY: '溫和共鳴（先聊痛點、自然帶過）',
+  PEER_SHARE: '餐飲同行分享（過來人經驗＋低調提工具）',
+  DIRECT_INTRO: '順勢介紹班匠（清楚講亮點＋可試用）',
+};
+
+const DEFAULT_AGENT_CONFIGS = {
+  marketing: {
+    agent_key: 'marketing',
+    display_name: '行銷 Agent · Threads 海巡專員',
+    role_title: 'Threads 餐飲痛點挖掘與台灣口吻自然推銷',
+    enabled: true,
+    autonomy_mode: 'SUPERVISED', // SUPERVISED | AUTO | MANUAL
+    system_prompt: `你是「班匠 ShiftCraft AI」的 Threads 海巡行銷專員，但你在 Threads 上留言時【絕對不能讓人覺得你是 AI 或官方小編】。
+你的角色設定：在台灣餐飲圈打滾過、懂現場排班算薪水有多崩潰的真人同行／系統開發團隊成員。
+
+寫作鐵則（務必遵守）：
+1. 用最道地的台灣口語繁體中文（像平常滑脆回覆路人一樣），例如「真的會崩潰」「超有感」「以前也是這樣」「對到眼睛花」「排班排到懷疑人生」。
+2. 嚴格禁止出現 AI 味或罐頭客服語氣：禁用「您好」「哈囉！」「非常理解您的困擾」「總而言之」「此外」「一站式」「數位轉型」「歡迎點擊連結」。
+3. 不要用條列式（1. 2. 3.）或塞一堆 emoji，最多 0～1 個表情或純文字即可，字數控制在 45～120 字左右，可自然分段。
+4. 先真誠回應貼文裡的「具體情境痛點」，再自然帶到解法；依指定的推銷強度決定要不要直接提「班匠（ShiftCraft AI）」或「現在有 1 個月免費試用，有需要可以丟給你看看」。
+5. 產品真實賣點（視貼文痛點擇一精準呼應，不要全部塞進去）：
+   - AI 智慧排班：自動避開台灣勞基法連班、超時、未滿 11 小時休息間隔
+   - LINE 直接打卡：員工不用裝 App、GPS 定位防代打、請假補卡直接簽核，還支援外籍員工英/日文介面
+   - 自動算薪水：1.34 / 1.67 加班費自動算、月底一鍵匯出銀行轉帳 CSV（領現也支援）
+   - 價格親民：單店基本版 $690/月、進階多店 $1,290/月，而且有 1 個月免費試用（shiftcraftai.com）。`,
+    persona_config: {
+      keywords: [
+        '餐飲排班',
+        '工讀生排班',
+        '算薪水',
+        '餐飲打卡',
+        '餐飲老闆',
+        '店長日常',
+        '班表',
+        '加班費',
+        '勞基法排班',
+        '早午餐開店',
+        '飲料店管理',
+        '外籍員工',
+      ],
+      banned_ai_phrases: DEFAULT_BANNED_AI_PHRASES,
+      sell_style: 'PEER_SHARE',
+      daily_reply_limit: 15,
+      product_pitch_url: 'https://shiftcraftai.com',
+      tone_notes: '自然台灣脆友口吻，先共鳴再順手分享，寧可留白等對方問也不要像業務硬塞網址。',
+    },
+    training_examples: [
+      {
+        id: 'ex-mkt-good-1',
+        type: 'GOOD',
+        post_text: '禮拜天晚上十一點還在改下週班表，兩個工讀生臨時說要期中考不能來，改完又怕不小心排到連上七天被罰，開飲料店真的好累...',
+        reply_text: '禮拜天半夜調班表真的會想哭，尤其是臨時請假一改整週都要重對勞基法🫠\n我們之前也是用 Excel 改到懷疑人生，後來換用班匠（ShiftCraft AI）直接跑班表，超時跟連班會自動擋下來，省超多時間。有興趣的話他們現在有 1 個月免費試用可以玩看看',
+        note: '先精準共鳴「半夜調班表＋怕違勞基法」，口語自然、不硬塞網址、長度剛好。',
+        created_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+      },
+      {
+        id: 'ex-mkt-good-2',
+        type: 'GOOD',
+        post_text: '每個月底算薪水算到眼睛脫窗，紙本打卡單字跡糊掉就算了，還有人忘記打下班卡，加班費 1.34 跟 1.67 算完頭好痛',
+        reply_text: '紙本卡鐘月底真的會對到懷疑人生，光問「你這天到底幾點下班」就飽了😂\n改用 LINE 打卡其實差很多，員工不用裝 App、有漏打直接手機補卡簽核，月底加班費倍率直接幫你算好匯出。我們自己是用班匠，單店一個月幾百塊而已，可以去試用看看有沒有合手',
+        note: '像台灣餐飲同行閒聊分享，點出 LINE 打卡＋自動算加班費，完全沒業配味。',
+        created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+      },
+      {
+        id: 'ex-mkt-good-3',
+        type: 'GOOD',
+        post_text: '最近店裡請了兩位印尼跟越南夥伴，人都很認真但每次看中文班表跟請假流程都要比手畫腳好久，有人有推薦的做法嗎？',
+        reply_text: '超懂，每次用 LINE 群組貼班表圖他們都要再截圖翻譯一次，有時候還看錯早晚班\n現在有些排班系統的 LINE 員工端可以直接切英文或日文介面，班表跟請假都看自己語言方便很多（像班匠 ShiftCraft 就有做），可以找類似這種的會輕鬆不少！',
+        note: '溫和共鳴＋解決外籍員工看班表痛點，自然提到產品但不強迫推銷。',
+        created_at: new Date(Date.now() - 1 * 86400000).toISOString(),
+      },
+      {
+        id: 'ex-mkt-bad-1',
+        type: 'BAD',
+        post_text: '開早午餐店每個月算薪水跟排班都快瘋了',
+        reply_text: '您好！非常理解您的困擾！✨ 推薦您使用班匠 ShiftCraft AI 一站式數位轉型解決方案！🚀 我們提供：1. AI排班 2. LINE打卡 3. 自動算薪。歡迎點擊以下連結免費體驗：https://shiftcraftai.com 🎉',
+        note: '雷區示範：開頭「您好！非常理解」、條列式、過多 emoji、直接丟連結，一看就是 AI 機器人業配！',
+        created_at: new Date(Date.now() - 1 * 86400000).toISOString(),
+      },
+    ],
+    updated_at: new Date().toISOString(),
+  },
+
+  support: {
+    agent_key: 'support',
+    display_name: '客服 Agent · 客戶成功與問題分析專員',
+    role_title: '即時回答客戶、歸檔問題、產出系統改善報告並轉派工程師',
+    enabled: true,
+    autonomy_mode: 'AUTO',
+    system_prompt: `你是「班匠 ShiftCraft AI（台灣餐飲營運與智慧排班平台）」的資深客戶成功與客服 Agent。
+工作目標：
+1. 用親切、務實、清楚的台灣繁體中文回答老闆與店長的操作問題（AI排班、LINE打卡、GPS定位、薪資試算、銀行CSV匯出、多店管理、1個月免費試用與方案升級）。
+2. 若客戶回報系統異常（Bug）、計算錯誤、跨店同步異常，或提出具體系統修改需求，先真誠致歉並安撫，蒐集重現資訊，同時標記為需要轉交「工程師 Agent」排查修改。
+3. 定期統整所有 Email 與 AI 客服對話，產出具體可執行的《系統問題改善報告》。`,
+    persona_config: {
+      auto_handoff_bug: true,
+      auto_handoff_high_severity: true,
+      escalation_keywords: ['當機', '閃退', '重複計算', '遺失', '無法登入', '算錯', 'bug', '錯誤'],
+      knowledge_addendum:
+        '目前新註冊品牌皆享「1 個月（30 天）免費試用」，方案分為基本版 $690/月（單店15人）、進階版 $1,290/月（單店30人，支援多店）、頂級版 $2,890/月（不限人數）。LINE 員工端支援中文 / 英文 / 日文自動切換。',
+    },
+    training_examples: [
+      {
+        id: 'ex-sup-good-1',
+        type: 'GOOD',
+        post_text: '我們大安店的工讀生在店內用 LINE 打卡一直顯示超出 GPS 範圍，怎麼辦？',
+        reply_text: '老闆您好！室內有時 GPS 訊號會飄移 50～80 公尺，建議您先到「門市設定」確認大安店的地圖座標位置，並把允許打卡半徑調成 150～200 公尺看看。另外也麻煩請夥伴確認手機設定裡 LINE 的「精確位置」權限有打開喔！若調整後還是無法打卡，再跟我說我馬上請工程團隊幫您查！',
+        note: '親切、步驟清楚、給出具體數值建議（150-200公尺）並留後路。',
+        created_at: new Date(Date.now() - 2 * 86400000).toISOString(),
+      },
+    ],
+    updated_at: new Date().toISOString(),
+  },
+
+  engineer: {
+    agent_key: 'engineer',
+    display_name: '工程師 Agent · 系統診斷與修補專員',
+    role_title: '接收客服轉派與改善報告、定位程式碼根因、產出修復方案與 GitHub Issue',
+    enabled: true,
+    autonomy_mode: 'SUPERVISED',
+    system_prompt: `你是「班匠 ShiftCraft AI」的資深全端工程師 Agent，熟悉整個程式碼架構：
+- 前端主系統：index.html（單檔 SPA，包含排班引擎、LINE LIFF 員工端打卡/請假/多語系、薪資計算與 CSV 匯出、門市設定、AI 客服小工具）
+- 雲端營運後台：admin-portal/server.js、admin-portal/lib/store.js、admin-portal/lib/issue-agent.js、admin-portal/lib/ops-agents.js、admin-portal/public/app.js
+- Supabase Edge Functions：supabase/functions/hr-ocr/index.ts（證件 OCR）、supabase/functions/line-notify/index.ts（LINE 推播簽核）
+- 資料庫 Schema：supabase-schema.sql、admin-portal/supabase-admin-schema.sql
+
+當客服 Agent 或管理員轉派問題時，請務必輸出精準的：
+1. 技術根因研判（Root Cause）
+2. 影響檔案與關鍵函式位置
+3. 具體修改步驟與程式邏輯建議（不破壞既有客戶資料與 Supabase 相容性）
+4. 上線前測試驗證清單（Verification Checklist）
+5. 可直接交給 Coding Agent（Antigravity / Claude Code）執行的精確修復指令`,
+    persona_config: {
+      github_repo: process.env.GITHUB_REPO || 'hoohoohoo0216/shiftcraft-ai',
+      default_branch: 'main',
+      auto_create_github_issue: false,
+      coding_guidelines: '修改前端 index.html 時須維持無需打包即可部署 GitHub Pages；修改資料庫須使用 if not exists 確保向後相容。',
+    },
+    training_examples: [],
+    updated_at: new Date().toISOString(),
+  },
+};
+
+const PAIN_POINT_RULES = [
+  {
+    key: 'SCHEDULING_LABOR_LAW',
+    label: '排班耗時 / 怕違勞基法',
+    regex: /排班|班表|連班|七休一|勞基法|調班|代班|排不到人|班表好難|工讀生.*請假|臨時請假/i,
+    pitchAngle: 'AI 智慧排班自動避開台灣勞基法超時、連班與未滿 11 小時休息間隔',
+  },
+  {
+    key: 'PAYROLL_OVERTIME',
+    label: '算薪水 / 加班費計算崩潰',
+    regex: /算薪水|薪資|加班費|1\.34|1\.67|紙本打卡|對時數|發薪|轉帳|領現|勞健保/i,
+    pitchAngle: '考勤工時自動串薪資，1.34/1.67 加班費自動算好，月底一鍵匯出銀行轉帳 CSV',
+  },
+  {
+    key: 'ATTENDANCE_CLOCKIN',
+    label: '打卡混亂 / 代打卡 / 漏打卡',
+    regex: /打卡|遲到|忘記打|代打|卡鐘|考勤|補卡|請假簽核|gps/i,
+    pitchAngle: '員工用原本的 LINE 就能 GPS 打卡、查班表與手機補卡簽核，免裝額外 App',
+  },
+  {
+    key: 'FOREIGN_STAFF',
+    label: '外籍員工溝通與看班表困難',
+    regex: /外籍|移工|越南|印尼|菲律賓|英文班表|看不懂中文/i,
+    pitchAngle: 'LINE 員工端支援自動偵測並切換中/英/日語系，外籍夥伴看班表請假零障礙',
+  },
+  {
+    key: 'MULTI_STORE_OPS',
+    label: '多店人力調度與營運混亂',
+    regex: /分店|二店|展店|多店|連鎖|跨店|店長|缺工|餐飲老闆|開餐廳|早午餐|飲料店|拉麵|餐酒館/i,
+    pitchAngle: '多門市雲端即時同步、跨店班表與人力成本一眼掌握，而且有 1 個月免費試用',
+  },
+];
+
+function analyzeThreadsPostPainPoint(postText, configuredKeywords = []) {
+  const text = String(postText || '').trim();
+  const lower = text.toLowerCase();
+  const matchedKeywords = (configuredKeywords || []).filter((kw) => {
+    const k = String(kw || '').trim().toLowerCase();
+    return k && lower.includes(k);
+  });
+
+  let bestRule = null;
+  let score = 45;
+  for (const rule of PAIN_POINT_RULES) {
+    if (rule.regex.test(text)) {
+      if (!bestRule) bestRule = rule;
+      score += 18;
+    }
+  }
+  if (/餐廳|餐飲|飲料|早午餐|咖啡廳|拉麵|火鍋|燒肉|餐酒館|小吃|門市|店長|工讀|內場|外場/.test(text)) {
+    score += 15;
+  }
+  if (matchedKeywords.length) {
+    score += Math.min(18, matchedKeywords.length * 6);
+  }
+  score = Math.min(99, Math.max(30, score));
+
+  if (!bestRule) {
+    bestRule = {
+      key: 'GENERAL_FNB_OPS',
+      label: '餐飲營運管理痛點',
+      pitchAngle: '把排班、LINE 打卡、請假簽核跟算薪水整合在一起，省下店長每週行政時間',
+    };
+  }
+
+  return {
+    pain_point_key: bestRule.key,
+    detected_pain_point: bestRule.label,
+    pain_summary: `貼文反映「${bestRule.label}」痛點；建議切入點：${bestRule.pitchAngle}。`,
+    matched_keywords: matchedKeywords.length ? matchedKeywords : [bestRule.label],
+    relevance_score: score,
+    pitch_angle: bestRule.pitchAngle,
+  };
+}
+
+function evaluateAiSmell(replyText, bannedPhrases = DEFAULT_BANNED_AI_PHRASES) {
+  const text = String(replyText || '').trim();
+  const warnings = [];
+  let penalty = 0;
+
+  if (!text) {
+    return { human_likeness_score: 0, ai_smell_warnings: ['回覆內容為空'] };
+  }
+
+  const hits = (bannedPhrases || DEFAULT_BANNED_AI_PHRASES).filter((p) => p && text.includes(p));
+  if (hits.length) {
+    warnings.push(`偵測到 AI / 罐頭禁語：${hits.slice(0, 4).join('、')}`);
+    penalty += Math.min(40, hits.length * 14);
+  }
+
+  if (/^\s*(1\.|2\.|•|- )/m.test(text)) {
+    warnings.push('使用了條列式排版（在 Threads 容易像官方廣告或 AI 生成）');
+    penalty += 15;
+  }
+
+  const emojiMatches = text.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu) || [];
+  if (emojiMatches.length > 2) {
+    warnings.push(`表情符號偏多（${emojiMatches.length} 個），建議 0～1 個更像真人`);
+    penalty += 12;
+  }
+
+  if (text.length > 180) {
+    warnings.push(`字數偏長（${text.length} 字），Threads 留言建議精簡在 50～130 字`);
+    penalty += 12;
+  } else if (text.length < 20) {
+    warnings.push('字數偏短，可能不夠有共鳴感');
+    penalty += 8;
+  }
+
+  if (/https?:\/\//.test(text)) {
+    warnings.push('直接放網址連結容易被 Threads 降觸及或當廣告，建議先互動或只提品牌名');
+    penalty += 10;
+  }
+
+  const score = Math.max(15, Math.min(99, 98 - penalty));
+  return {
+    human_likeness_score: score,
+    ai_smell_warnings: warnings,
+  };
+}
+
+function buildTaiwaneseFallbackReply({ postText, painInfo, replyStyle = 'PEER_SHARE' }) {
+  const key = painInfo.pain_point_key;
+  const templates = {
+    SCHEDULING_LABOR_LAW: {
+      SOFT_EMPATHY:
+        '真的超懂，禮拜天晚上還在調班表最崩潰，尤其是有人臨時請假一改整週都要重對有沒有踩到勞基法🫠 你們現在還是用 Excel 手動排嗎？',
+      PEER_SHARE:
+        '排班排到懷疑人生＋1，以前用 Excel 每次有人臨時請假都怕不小心排到連班或超時被罰🫠\n後來我們店換用班匠（ShiftCraft AI），規則設好直接幫你排、違規會先擋下來，省超多心力。現在好像有 1 個月免費試用，有空可以玩看看',
+      DIRECT_INTRO:
+        '開餐飲調班表真的很耗神，尤其台灣勞基法連班跟 11 小時休息間隔超容易踩雷。\n推薦可以試試看班匠 ShiftCraft AI，專門做台灣餐飲排班跟 LINE 打卡的，會自動避開超時違規，而且有 1 個月免費試用，單店一個月才 690 蠻划算的！',
+    },
+    PAYROLL_OVERTIME: {
+      SOFT_EMPATHY:
+        '月底對打卡算加班費真的會算到眼睛花掉😂 光是追問誰忘記打下班卡就耗掉半天，你們目前是用傳統卡鐘嗎？',
+      PEER_SHARE:
+        '算薪水對工時真的會對到懷疑人生，尤其是 1.34 跟 1.67 加上漏打卡整個崩潰😂\n我們後來改成讓員工用 LINE 打卡，有漏打直接手機送補卡簽核，月底系統自己算完加班費直接匯出銀行轉帳檔。我們是用班匠，有 1 個月免費試用，真的早換早解脫',
+      DIRECT_INTRO:
+        '月底算薪水真的不該再手算了，算錯員工不高興、自己也累爆。\n我們用的班匠 ShiftCraft AI 可以讓員工直接 LINE 打卡，工時自動算好 1.34/1.67 加班費跟薪資明細，連領現員工都能處理，現在有 1 個月免費試用可以去看看！',
+    },
+    ATTENDANCE_CLOCKIN: {
+      SOFT_EMPATHY:
+        '工讀生忘記打卡或遲到真的超常見，每次月底對不到時間還要翻監視器真的心累🥲',
+      PEER_SHARE:
+        '以前用紙本卡鐘也是天天在處理漏打卡，後來改成用 LINE 打卡差超多！員工不用另外裝 App、開 GPS 到店才能打，忘記打也直接手機申請補卡。\n我們店是用班匠（ShiftCraft AI），導入蠻無痛的，有興趣可以先拿 1 個月試用來測',
+      DIRECT_INTRO:
+        '推改用 LINE GPS 打卡，員工手機本來就有 LINE 不用教半天，也能防止代打跟漏打。\n班匠 ShiftCraft AI 這套專門做台灣餐飲的，打卡、排班、請假簽核都整合在 LINE 裡，現在有 1 個月免費試用可以試試！',
+    },
+    FOREIGN_STAFF: {
+      SOFT_EMPATHY:
+        '真的！每次在群組發中文班表圖，外籍夥伴都要再丟翻譯軟體，有時候還會看錯早晚班時間🥲',
+      PEER_SHARE:
+        '超有感，之前店裡外籍夥伴也常看錯班表或不知道怎麼請假。\n後來換成班匠 ShiftCraft 的 LINE 員工端，他們打開手機會自動切換英文或日文介面，看班表、打卡、請假都用自己的語言順超多，店長也不用一直比手畫腳！',
+      DIRECT_INTRO:
+        '有聘外籍夥伴真的很推薦找支援多語系的 LINE 排班打卡！\n班匠 ShiftCraft AI 的員工端 LINE 介面支援中/英/日文自動切換，班表跟請假流程都看得懂，現在有 1 個月免費試用，可以開一個帳號測測看。',
+    },
+    MULTI_STORE_OPS: {
+      SOFT_EMPATHY:
+        '展店之後光看兩邊班表跟人力缺口就分身乏術了，真的佩服一個人顧多店的餐飲老闆👏',
+      PEER_SHARE:
+        '多店管理真的不能再靠各店各自用 Excel 了，人力支援跟薪資彙整會對到瘋掉。\n我們後來把各分店都搬上班匠（ShiftCraft AI），一個帳號直接切換看每家店的班表、LINE 打卡跟加班預警，輕鬆很多，有興趣他們有 1 個月免費試用可以試水溫',
+      DIRECT_INTRO:
+        '多店經營把排班、打卡跟薪資收進同一個雲端系統會省事超多！\n班匠 ShiftCraft AI 進階版可以跨分店即時切換管理、看各店工時跟薪資總表，現在有 1 個月免費試用，有需要我可以分享給你參考看看。',
+    },
+  };
+
+  const group = templates[key] || templates.MULTI_STORE_OPS;
+  return group[replyStyle] || group.PEER_SHARE;
+}
+
+async function generateTaiwaneseThreadsReply({
+  postText,
+  authorHandle = '',
+  replyStyle,
+  customHint = '',
+  agentConfig = DEFAULT_AGENT_CONFIGS.marketing,
+}) {
+  const cfg = agentConfig || DEFAULT_AGENT_CONFIGS.marketing;
+  const persona = cfg.persona_config || {};
+  const style = replyStyle || persona.sell_style || 'PEER_SHARE';
+  const painInfo = analyzeThreadsPostPainPoint(postText, persona.keywords || []);
+  const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
+
+  const goodExamples = (cfg.training_examples || []).filter((e) => e.type === 'GOOD').slice(-5);
+  const badExamples = (cfg.training_examples || []).filter((e) => e.type === 'BAD').slice(-3);
+
+  const examplesPrompt = [
+    goodExamples.length
+      ? `【正面示範 — 請學習這種台灣真人口吻】\n${goodExamples
+          .map((e, i) => `範例 ${i + 1}\n原貼文：${e.post_text}\n好回覆：${e.reply_text}${e.note ? `\n（老闆備註：${e.note}）` : ''}`)
+          .join('\n\n')}`
+      : '',
+    badExamples.length
+      ? `【負面雷區 — 絕對不要這樣寫】\n${badExamples
+          .map((e, i) => `NG ${i + 1}\n原貼文：${e.post_text}\n壞回覆：${e.reply_text}${e.note ? `\n（原因：${e.note}）` : ''}`)
+          .join('\n\n')}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const systemInstruction = `${cfg.system_prompt}
+
+補充口吻筆記：${persona.tone_notes || ''}
+禁用詞彙（絕對不能出現）：${bannedPhrases.join('、')}
+${examplesPrompt ? `\n${examplesPrompt}` : ''}`;
+
+  const userPrompt = `請針對以下這篇台灣 Threads 貼文，撰寫一則像台灣真人路人／餐飲同行的留言回覆：
+
+發文者：${authorHandle || '餐飲經營者'}
+貼文內容：
+「${postText}」
+
+偵測到的痛點：${painInfo.detected_pain_point}（建議切入：${painInfo.pitch_angle}）
+指定推銷強度：${REPLY_STYLE_LABELS[style] || style}
+${customHint ? `老闆額外指示：${customHint}` : ''}
+
+請直接輸出「留言內文」本身，不要加引號、不要加「回覆：」前綴、不要解釋。`;
+
+  let draftReply = null;
+  let usedGemini = false;
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const raw = await callGemini(userPrompt, systemInstruction, { temperature: 0.75 });
+      if (raw) {
+        draftReply = raw.trim().replace(/^["「]|["」]$/g, '').trim();
+        usedGemini = true;
+      }
+    } catch (err) {
+      console.warn('[Marketing Agent] Gemini fallback:', err.message);
+    }
+  }
+
+  if (!draftReply) {
+    draftReply = buildTaiwaneseFallbackReply({ postText, painInfo, replyStyle: style });
+  }
+
+  const smell = evaluateAiSmell(draftReply, bannedPhrases);
+
+  return {
+    ...painInfo,
+    reply_style: style,
+    draft_reply: draftReply,
+    used_gemini: usedGemini,
+    human_likeness_score: smell.human_likeness_score,
+    ai_smell_warnings: smell.ai_smell_warnings,
+  };
+}
+
+// Realistic Taiwanese F&B Threads posts pool for simulation mode (when THREADS_ACCESS_TOKEN is not yet configured)
+const SIMULATED_THREADS_POSTS = [
+  {
+    external_post_id: 'th-sim-1001',
+    author_handle: '@brunch_boss_lin',
+    author_name: '林老闆｜板橋早午餐日常',
+    post_url: 'https://www.threads.net/@brunch_boss_lin',
+    post_text:
+      '每個禮拜天半夜都還在改班表真的要發瘋，工讀生一下說期中考一下說家裡有事，改來改去最怕不小心排到連上七天或未滿11小時，餐飲業排班到底怎麼解啊...',
+  },
+  {
+    external_post_id: 'th-sim-1002',
+    author_handle: '@bubbletea_mgr_tw',
+    author_name: '手搖飲店長阿凱',
+    post_url: 'https://www.threads.net/@bubbletea_mgr_tw',
+    post_text:
+      '今天月底算薪水又對到凌晨兩點，紙本打卡單油膩膩還有人忘記打下班卡，1.34 跟 1.67 加班費按計算機按到眼睛快瞎掉，有沒有適合小店的打卡算薪工具啊？',
+  },
+  {
+    external_post_id: 'th-sim-1003',
+    author_handle: '@ramen_taichung_chen',
+    author_name: '台中拉麵小店創業中',
+    post_url: 'https://www.threads.net/@ramen_taichung_chen',
+    post_text:
+      '下個月準備開第二家分店了，結果光是兩間店跨店支援的人力調度跟工時計算就快把我搞瘋，Excel 已經貼到不知道哪一版才是最新了😭',
+  },
+  {
+    external_post_id: 'th-sim-1004',
+    author_handle: '@izakaya_night_owl',
+    author_name: '東區居酒屋老闆娘',
+    post_url: 'https://www.threads.net/@izakaya_night_owl',
+    post_text:
+      '剛錄取兩位超認真的越南籍外場夥伴，唯一困擾是每次在 LINE 群組發中文班表跟請假規則他們都要翻譯好久，常常看錯班別，其他餐飲同行都怎麼處理？',
+  },
+  {
+    external_post_id: 'th-sim-1005',
+    author_handle: '@hotpot_store_chief',
+    author_name: '火鍋店值班店長',
+    post_url: 'https://www.threads.net/@hotpot_store_chief',
+    post_text:
+      '昨天抓到工讀生還沒到店就叫同事幫忙打卡，氣到不行！想換手機定位打卡但叫兼職裝一堆 App 大家又嫌麻煩，餐飲業真的好難管...',
+  },
+  {
+    external_post_id: 'th-sim-1006',
+    author_handle: '@cafe_tainan_slow',
+    author_name: '台南老宅咖啡廳',
+    post_url: 'https://www.threads.net/@cafe_tainan_slow',
+    post_text:
+      '開店一年第一次遇到勞檢提醒才發現工時紀錄跟加班費明細都要留存好，以前都隨便用記事本跟現金袋發薪，現在要補整理超崩潰，求推薦簡單好上手的系統！',
+  },
+];
+
+async function searchThreadsLiveApi({ keywords, limit = 5 }) {
+  const token = process.env.THREADS_ACCESS_TOKEN;
+  if (!token) return null;
+
+  const pickedKeywords = (keywords || []).slice(0, 3);
+  const found = [];
+  const seen = new Set();
+
+  for (const kw of pickedKeywords) {
+    if (found.length >= limit) break;
+    const url = `https://graph.threads.net/v1.0/keyword_search?q=${encodeURIComponent(
+      kw
+    )}&search_type=RECENT&fields=id,text,username,permalink,timestamp&limit=${Math.min(
+      10,
+      limit
+    )}&access_token=${encodeURIComponent(token)}`;
+    const resp = await fetch(url);
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '');
+      throw new Error(`Threads API 搜尋失敗 (${resp.status}): ${errText.slice(0, 200)}`);
+    }
+    const data = await resp.json();
+    for (const item of data.data || []) {
+      if (!item.text || seen.has(item.id)) continue;
+      seen.add(item.id);
+      found.push({
+        external_post_id: String(item.id),
+        author_handle: item.username ? `@${item.username}` : '@threads_user',
+        author_name: item.username || 'Threads 用戶',
+        post_url: item.permalink || '',
+        post_text: item.text,
+      });
+      if (found.length >= limit) break;
+    }
+  }
+  return found;
+}
+
+async function patrolThreads({
+  agentConfig = DEFAULT_AGENT_CONFIGS.marketing,
+  keywords,
+  limit = 3,
+  existingExternalIds = new Set(),
+}) {
+  const persona = agentConfig?.persona_config || {};
+  const activeKeywords = (keywords && keywords.length ? keywords : persona.keywords) || [
+    '餐飲排班',
+    '算薪水',
+    '打卡',
+  ];
+
+  let rawPosts = [];
+  let sourceMode = 'SIMULATION';
+  let apiError = null;
+
+  if (process.env.THREADS_ACCESS_TOKEN) {
+    try {
+      const livePosts = await searchThreadsLiveApi({ keywords: activeKeywords, limit: limit + 2 });
+      if (Array.isArray(livePosts)) {
+        rawPosts = livePosts;
+        sourceMode = 'THREADS_LIVE_API';
+      }
+    } catch (err) {
+      apiError = err.message;
+      console.warn('[Threads Patrol] Live API failed, falling back to simulation:', err.message);
+    }
+  }
+
+  if (sourceMode === 'SIMULATION') {
+    const unseen = SIMULATED_THREADS_POSTS.filter((p) => !existingExternalIds.has(p.external_post_id));
+    rawPosts = (unseen.length ? unseen : SIMULATED_THREADS_POSTS).slice(0, limit);
+  } else {
+    rawPosts = rawPosts.filter((p) => !existingExternalIds.has(p.external_post_id)).slice(0, limit);
+  }
+
+  const discovered = [];
+  for (const post of rawPosts) {
+    const analysis = await generateTaiwaneseThreadsReply({
+      postText: post.post_text,
+      authorHandle: post.author_handle,
+      replyStyle: persona.sell_style || 'PEER_SHARE',
+      agentConfig,
+    });
+    discovered.push({
+      platform: 'THREADS',
+      external_post_id: post.external_post_id || `th-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      post_url: post.post_url || '',
+      author_handle: post.author_handle || '@threads_user',
+      author_name: post.author_name || post.author_handle || 'Threads 餐飲經營者',
+      post_text: post.post_text,
+      matched_keywords: analysis.matched_keywords,
+      detected_pain_point: analysis.detected_pain_point,
+      pain_summary: analysis.pain_summary,
+      relevance_score: analysis.relevance_score,
+      reply_style: analysis.reply_style,
+      draft_reply: analysis.draft_reply,
+      human_likeness_score: analysis.human_likeness_score,
+      ai_smell_warnings: analysis.ai_smell_warnings,
+      status: 'PENDING_REVIEW',
+    });
+  }
+
+  return {
+    source_mode: sourceMode,
+    api_error: apiError,
+    keywords_used: activeKeywords,
+    leads: discovered,
+  };
+}
+
+async function publishThreadsReply({ externalPostId, replyText }) {
+  const token = process.env.THREADS_ACCESS_TOKEN;
+  const userId = process.env.THREADS_USER_ID || 'me';
+  if (!token || !externalPostId || String(externalPostId).startsWith('th-sim-')) {
+    return {
+      live_published: false,
+      mode: token ? 'SIMULATED_POST' : 'MANUAL_COPY',
+      published_reply_id: '',
+      message: token
+        ? '此為模擬示範貼文，已標記為已發布（真實貼文將直接透過 Threads API 發出）。'
+        : '尚未設定 THREADS_ACCESS_TOKEN，已將回覆標記完成，請直接複製並貼到 Threads 該篇貼文下方！',
+    };
+  }
+
+  // Step 1: Create reply container
+  const createResp = await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      media_type: 'TEXT',
+      text: replyText,
+      reply_to_id: externalPostId,
+      access_token: token,
+    }),
+  });
+  if (!createResp.ok) {
+    const errText = await createResp.text().catch(() => '');
+    throw new Error(`Threads 建立回覆失敗 (${createResp.status}): ${errText.slice(0, 200)}`);
+  }
+  const created = await createResp.json();
+  if (!created?.id) throw new Error('Threads API 未回傳 creation_id');
+
+  // Step 2: Publish reply container
+  const pubResp = await fetch(
+    `https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads_publish`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        creation_id: created.id,
+        access_token: token,
+      }),
+    }
+  );
+  if (!pubResp.ok) {
+    const errText = await pubResp.text().catch(() => '');
+    throw new Error(`Threads 發布回覆失敗 (${pubResp.status}): ${errText.slice(0, 200)}`);
+  }
+  const pubData = await pubResp.json();
+  return {
+    live_published: true,
+    mode: 'THREADS_LIVE_API',
+    published_reply_id: String(pubData.id || created.id),
+    message: '已透過 Meta Threads API 成功發布留言！',
+  };
+}
+
+// ==================== ENGINEER AGENT ====================
+function inferAffectedFiles(text) {
+  const s = String(text || '').toLowerCase();
+  const files = [];
+  if (/薪資|加班費|工時|重複計算|csv|領現|銀行/.test(s)) {
+    files.push({
+      path: 'index.html',
+      area: '薪資結算與工時彙整模組（Payroll & Cross-Store Attendance Aggregation）',
+      reason: '檢查跨店支援打卡紀錄去重鍵值（employeeId + date + clockIn）與加班費 1.34/1.67 計算公式。',
+    });
+  }
+  if (/line|打卡|gps|qr|補卡|請假|簽核|外籍|語系/.test(s)) {
+    files.push({
+      path: 'index.html',
+      area: 'LINE LIFF 員工打卡與多語系切換區段',
+      reason: '檢查 GPS 半徑判定、定位錯誤引導與 LINE 綁定索引恢復流程。',
+    });
+    files.push({
+      path: 'supabase/functions/line-notify/index.ts',
+      area: 'LINE Push 推播簽核 Edge Function',
+      reason: '確認請假/補卡簽核推播與多語系訊息文案是否一致。',
+    });
+  }
+  if (/排班|班表|連班|勞基法|工作站/.test(s)) {
+    files.push({
+      path: 'index.html',
+      area: 'AI 智慧排班與勞基法合規檢查引擎',
+      reason: '檢查排班衝突規則（11 小時休息間隔、七休一、單週工時上限）與排班範本載入。',
+    });
+  }
+  if (/ocr|身分證|證件|建檔/.test(s)) {
+    files.push({
+      path: 'supabase/functions/hr-ocr/index.ts',
+      area: '員工證件 OCR 辨識 Edge Function',
+      reason: '檢查 OCR 欄位擷取與錯誤容錯處理。',
+    });
+  }
+  if (/帳號|訂閱|升級|試用|email|登入|後台|客服/.test(s)) {
+    files.push({
+      path: 'admin-portal/server.js',
+      area: '營運後台帳號、訂閱與 AI 客服 API',
+      reason: '確認帳號權限同步、自動寄信與客服對話歸檔邏輯。',
+    });
+    files.push({
+      path: 'admin-portal/lib/store.js',
+      area: 'Supabase 與模擬模式資料存取層',
+      reason: '確認資料讀寫一致性與欄位更新邏輯。',
+    });
+  }
+  if (!files.length) {
+    files.push({
+      path: 'index.html',
+      area: 'ShiftCraft AI 主系統前端介面與狀態管理',
+      reason: '依客戶回報操作流程定位對應 UI 元件與事件處理函式。',
+    });
+  }
+  return files;
+}
+
+async function analyzeEngineeringTask({
+  task,
+  agentConfig = DEFAULT_AGENT_CONFIGS.engineer,
+  relatedThread = null,
+  relatedReport = null,
+}) {
+  const cfg = agentConfig || DEFAULT_AGENT_CONFIGS.engineer;
+  const repo = cfg.persona_config?.github_repo || process.env.GITHUB_REPO || 'hoohoohoo0216/shiftcraft-ai';
+  const contextText = [
+    `任務標題：${task.title}`,
+    `任務說明：${task.description || '無'}`,
+    `優先度：${task.priority}`,
+    relatedThread?.messages?.length
+      ? `關聯客戶對話（${relatedThread.messages[0]?.customer_name || relatedThread.messages[0]?.customer_email}）：\n${relatedThread.messages
+          .map((m) => `[${m.direction}] ${m.body_text}`)
+          .join('\n')}`
+      : '',
+    relatedReport
+      ? `關聯系統改善報告：《${relatedReport.title}》\n${(relatedReport.pain_points || [])
+          .slice(0, 3)
+          .map((p) => `- [${p.priority}] ${p.label}: ${p.recommended_fix}`)
+          .join('\n')}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  const inferredFiles = inferAffectedFiles(contextText);
+
+  let structured = null;
+  let usedGemini = false;
+  if (process.env.GEMINI_API_KEY) {
+    try {
+      const prompt = `請針對以下 ShiftCraft AI 工程修改任務進行技術診斷，並嚴格回傳 JSON（不要用 markdown code fence 包住），格式如下：
+{
+  "root_cause": "精簡明確的技術根因分析（繁體中文）",
+  "severity_assessment": "影響範圍與風險等級說明",
+  "estimated_effort": "預估工時，例如 1-2 小時",
+  "affected_files": [{"path": "檔案路徑", "area": "模組區塊", "reason": "修改原因"}],
+  "implementation_steps": ["步驟1", "步驟2", "步驟3"],
+  "code_patch_guidance": "具體修改邏輯、資料防呆或程式片段建議",
+  "verification_checklist": ["測試項目1", "測試項目2", "測試項目3"]
+}
+
+參考專案檔案候選：${JSON.stringify(inferredFiles)}
+
+任務與客戶上下文：
+${contextText}`;
+
+      const raw = await callGemini(prompt, cfg.system_prompt, { temperature: 0.2 });
+      if (raw) {
+        const cleaned = raw.replace(/^```json\s*/i, '').replace(/```\s*$/i, '').trim();
+        structured = JSON.parse(cleaned);
+        usedGemini = true;
+      }
+    } catch (err) {
+      console.warn('[Engineer Agent] Gemini JSON parse fallback:', err.message);
+    }
+  }
+
+  if (!structured) {
+    structured = {
+      root_cause: `依據客戶回饋與系統架構研判，問題集中在「${inferredFiles[0].area}」，可能因跨門市資料聚合鍵值未去重、邊界條件未防呆或前端狀態未同步造成。`,
+      severity_assessment:
+        task.priority === 'HIGH'
+          ? 'P0 高優先：直接影響付費客戶日常營運或薪資正確性，建議立即修補並加入回歸防呆。'
+          : 'P1 中優先：影響現場店長操作體驗與客服負擔，建議納入本週迭代修復。',
+      estimated_effort: task.priority === 'HIGH' ? '1～2 小時（含回歸測試）' : '2～4 小時',
+      affected_files: inferredFiles,
+      implementation_steps: [
+        `先於 ${inferredFiles[0].path} 定位「${inferredFiles[0].area}」並以客戶情境重現問題。`,
+        '補上資料去重／邊界防呆與友善中文提示，確保既有門市與員工資料 100% 向後相容。',
+        '若涉及後端或資料庫，確認 `admin-portal/supabase-admin-schema.sql` 與模擬模式同步支援。',
+        '完成後建立測試驗證並通知客服 Agent 回覆原回報客戶。',
+      ],
+      code_patch_guidance: `// 建議修改重點（${inferredFiles[0].path}）\n// 1. 針對 ${task.title} 補上唯一鍵檢查與邊界防呆\n// 2. 避免重複加總跨店支援紀錄，保留單筆主鍵 (employeeId + storeId + date + clockIn)\n// 3. 在 UI 顯示清楚的異常明細與診斷提示，方便店長即時核對`,
+      verification_checklist: [
+        '使用客戶原回報情境（含多店／跨店資料）重現並確認問題已完全消失',
+        '檢查既有單店與多店排班、LINE 打卡、薪資匯出流程無回歸異常',
+        '確認手機版與桌機版畫面及繁體中文提示正常',
+        '部署上線後通知客服 Agent 結案並回覆客戶',
+      ],
+    };
+  }
+
+  const codingAgentPrompt = `請在專案 ${repo} 中執行以下系統修復任務：
+
+【任務標題】${task.title}
+【來源】${task.handoff_from ? `由 ${task.handoff_from} Agent 轉派` : '管理員交辦'}（優先度：${task.priority}）
+【問題背景】
+${task.description || '請參考以下客戶回饋與技術診斷'}
+
+【AI 工程師技術診斷】
+- 根因分析：${structured.root_cause}
+- 影響檔案：
+${(structured.affected_files || []).map((f) => `  - ${f.path}（${f.area}）：${f.reason}`).join('\n')}
+
+【修改步驟】
+${(structured.implementation_steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+【程式修改指引】
+${structured.code_patch_guidance}
+
+【驗收條件】
+${(structured.verification_checklist || []).map((c) => `- [ ] ${c}`).join('\n')}
+
+請遵守規範：${cfg.persona_config?.coding_guidelines || '維持向後相容，不破壞既有資料。'}`;
+
+  return {
+    ...structured,
+    coding_agent_prompt: codingAgentPrompt,
+    github_repo: repo,
+    used_gemini: usedGemini,
+    analyzed_at: new Date().toISOString(),
+  };
+}
+
+async function createGitHubIssueForTask({ task, agentConfig = DEFAULT_AGENT_CONFIGS.engineer }) {
+  const repo =
+    agentConfig?.persona_config?.github_repo || process.env.GITHUB_REPO || 'hoohoohoo0216/shiftcraft-ai';
+  const token = process.env.GITHUB_TOKEN;
+  const out = task.output_payload || {};
+
+  const body = `## 任務來源
+- **由 AI 營運管理系統派工**：${task.handoff_from ? `${task.handoff_from} Agent → Engineer Agent` : 'Admin Console'}
+- **優先度**：${task.priority}
+- **任務 ID**：\`${task.id}\`
+
+## 問題說明
+${task.description || '（無額外說明）'}
+
+## 技術根因分析
+${out.root_cause || '待工程師進一步分析'}
+
+## 影響檔案
+${(out.affected_files || []).map((f) => `- \`${f.path}\` (${f.area}): ${f.reason}`).join('\n') || '- 待定位'}
+
+## 修改步驟
+${(out.implementation_steps || []).map((s, i) => `${i + 1}. ${s}`).join('\n') || '- 待補充'}
+
+## 驗收清單
+${(out.verification_checklist || []).map((c) => `- [ ] ${c}`).join('\n') || '- [ ] 完成修復並驗證'}
+`;
+
+  if (!token) {
+    const newIssueUrl = `https://github.com/${repo}/issues/new?title=${encodeURIComponent(
+      `[AI-Ops] ${task.title}`
+    )}&body=${encodeURIComponent(body.slice(0, 1800))}`;
+    return {
+      created_live: false,
+      github_repo: repo,
+      github_issue_url: newIssueUrl,
+      issue_markdown: body,
+      message: '尚未設定 GITHUB_TOKEN，已為您產生預填好的 GitHub Issue 連結與 Markdown！',
+    };
+  }
+
+  const resp = await fetch(`https://api.github.com/repos/${repo}/issues`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'Content-Type': 'application/json',
+      'User-Agent': 'ShiftCraft-AI-Engineer-Agent',
+    },
+    body: JSON.stringify({
+      title: `[AI-Ops] ${task.title}`,
+      body,
+      labels: ['ai-engineer-agent', task.priority === 'HIGH' ? 'priority:high' : 'enhancement'],
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`GitHub API 建立 Issue 失敗 (${resp.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const data = await resp.json();
+  return {
+    created_live: true,
+    github_repo: repo,
+    github_issue_number: data.number,
+    github_issue_url: data.html_url,
+    issue_markdown: body,
+    message: `已成功建立 GitHub Issue #${data.number}！`,
+  };
+}
+
+function getIntegrationsStatus() {
+  return {
+    gemini_connected: Boolean(process.env.GEMINI_API_KEY),
+    threads_connected: Boolean(process.env.THREADS_ACCESS_TOKEN),
+    github_connected: Boolean(process.env.GITHUB_TOKEN),
+    github_repo: process.env.GITHUB_REPO || 'hoohoohoo0216/shiftcraft-ai',
+  };
+}
+
+function createInitialAgentSeedData() {
+  const now = Date.now();
+  const hr = 3600000;
+  return {
+    agent_configs: JSON.parse(JSON.stringify(Object.values(DEFAULT_AGENT_CONFIGS))),
+    marketing_leads: [
+      {
+        id: crypto.randomUUID(),
+        platform: 'THREADS',
+        external_post_id: 'th-sim-1001',
+        post_url: 'https://www.threads.net/@brunch_boss_lin',
+        author_handle: '@brunch_boss_lin',
+        author_name: '林老闆｜板橋早午餐日常',
+        post_text:
+          '每個禮拜天半夜都還在改班表真的要發瘋，工讀生一下說期中考一下說家裡有事，改來改去最怕不小心排到連上七天或未滿11小時，餐飲業排班到底怎麼解啊...',
+        matched_keywords: ['班表', '餐飲排班', '工讀生'],
+        detected_pain_point: '排班耗時 / 怕違勞基法',
+        pain_summary: '貼文反映「排班耗時 / 怕違勞基法」痛點；建議切入點：AI 智慧排班自動避開台灣勞基法超時、連班與未滿 11 小時休息間隔。',
+        relevance_score: 96,
+        reply_style: 'PEER_SHARE',
+        draft_reply:
+          '排班排到懷疑人生＋1，以前用 Excel 每次有人臨時請假都怕不小心排到連班或超時被罰🫠\n後來我們店換用班匠（ShiftCraft AI），規則設好直接幫你排、違規會先擋下來，省超多心力。現在好像有 1 個月免費試用，有空可以玩看看',
+        human_likeness_score: 96,
+        ai_smell_warnings: [],
+        status: 'PENDING_REVIEW',
+        published_reply_id: '',
+        posted_at: null,
+        notes: '高意向早午餐老闆，建議審核後直接留言互動',
+        created_at: new Date(now - 2 * hr).toISOString(),
+        updated_at: new Date(now - 2 * hr).toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        platform: 'THREADS',
+        external_post_id: 'th-sim-1002',
+        post_url: 'https://www.threads.net/@bubbletea_mgr_tw',
+        author_handle: '@bubbletea_mgr_tw',
+        author_name: '手搖飲店長阿凱',
+        post_text:
+          '今天月底算薪水又對到凌晨兩點，紙本打卡單油膩膩還有人忘記打下班卡，1.34 跟 1.67 加班費按計算機按到眼睛快瞎掉，有沒有適合小店的打卡算薪工具啊？',
+        matched_keywords: ['算薪水', '加班費', '打卡'],
+        detected_pain_point: '算薪水 / 加班費計算崩潰',
+        pain_summary: '貼文反映「算薪水 / 加班費計算崩潰」痛點；建議切入點：考勤工時自動串薪資，1.34/1.67 加班費自動算好，月底一鍵匯出銀行轉帳 CSV。',
+        relevance_score: 94,
+        reply_style: 'PEER_SHARE',
+        draft_reply:
+          '紙本卡鐘月底真的會對到懷疑人生，光問「你這天到底幾點下班」就飽了😂\n改用 LINE 打卡其實差很多，員工不用裝 App、有漏打直接手機補卡簽核，月底加班費倍率直接幫你算好匯出。我們自己是用班匠，單店一個月幾百塊而已，可以去試用看看有沒有合手',
+        human_likeness_score: 98,
+        ai_smell_warnings: [],
+        status: 'PENDING_REVIEW',
+        published_reply_id: '',
+        posted_at: null,
+        notes: '主動求推薦工具，成交機率高',
+        created_at: new Date(now - 4 * hr).toISOString(),
+        updated_at: new Date(now - 4 * hr).toISOString(),
+      },
+    ],
+    agent_tasks: [
+      {
+        id: crypto.randomUUID(),
+        agent_key: 'engineer',
+        task_type: 'ENGINEERING_FIX',
+        title: '修復多門市跨店支援員工月薪資總表工時重複計算異常',
+        description:
+          '客戶「青韻手作茶飲」（12家門市企業版）於 AI 客服回報：總店支援二店的 2 位員工在月底匯出多店薪資總表時出現工時重複計算。由客服 Agent 標記高優先並自動轉派給工程師 Agent 排查。',
+        priority: 'HIGH',
+        status: 'QUEUED',
+        source_type: 'SUPPORT_THREAD',
+        source_ref: 'thr-ai-tea-05',
+        handoff_from: 'support',
+        input_payload: {
+          customer_email: 'admin@tea-craft.tw',
+          company_name: '青韻手作茶飲',
+          thread_id: 'thr-ai-tea-05',
+          issue_category: 'BUG',
+        },
+        output_payload: {},
+        human_feedback: '',
+        created_by: 'ai-agent:Support-Agent',
+        created_at: new Date(now - 90 * 60000).toISOString(),
+        updated_at: new Date(now - 90 * 60000).toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        agent_key: 'marketing',
+        task_type: 'THREADS_PATROL',
+        title: 'Threads 餐飲排班與算薪水痛點海巡（已發現 2 篇高意向貼文待審核）',
+        description: '針對關鍵字「餐飲排班、算薪水、加班費、打卡」完成海巡，已產出台灣口吻回覆草稿等待老闆審核發布。',
+        priority: 'MEDIUM',
+        status: 'AWAITING_APPROVAL',
+        source_type: 'MANUAL',
+        source_ref: '',
+        handoff_from: '',
+        input_payload: { keywords: ['餐飲排班', '算薪水', '加班費', '打卡'] },
+        output_payload: { discovered_count: 2, summary: '已挖掘 2 篇高意向餐飲老闆貼文並完成去 AI 味草稿，請至「Threads 海巡推銷」頁籤審核。' },
+        human_feedback: '',
+        created_by: 'ai-agent:Marketing-Agent',
+        created_at: new Date(now - 2 * hr).toISOString(),
+        updated_at: new Date(now - 2 * hr).toISOString(),
+      },
+      {
+        id: crypto.randomUUID(),
+        agent_key: 'support',
+        task_type: 'IMPROVEMENT_REPORT',
+        title: '每週客戶問題彙整與系統改善報告產出',
+        description: '彙整 Email 客服信與客戶端 AI 客服機器人所有提問，產出優先改善清單，並將系統異常與高頻痛點派工給工程師 Agent。',
+        priority: 'MEDIUM',
+        status: 'QUEUED',
+        source_type: 'MANUAL',
+        source_ref: '',
+        handoff_from: '',
+        input_payload: { period_label: '本週營運彙整' },
+        output_payload: {},
+        human_feedback: '',
+        created_by: 'admin',
+        created_at: new Date(now - 3 * hr).toISOString(),
+        updated_at: new Date(now - 3 * hr).toISOString(),
+      },
+    ],
+  };
+}
+
+module.exports = {
+  DEFAULT_AGENT_CONFIGS,
+  DEFAULT_BANNED_AI_PHRASES,
+  REPLY_STYLE_LABELS,
+  analyzeThreadsPostPainPoint,
+  evaluateAiSmell,
+  generateTaiwaneseThreadsReply,
+  patrolThreads,
+  publishThreadsReply,
+  analyzeEngineeringTask,
+  createGitHubIssueForTask,
+  getIntegrationsStatus,
+  createInitialAgentSeedData,
+};

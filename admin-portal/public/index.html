@@ -43,12 +43,16 @@
           <span class="brand-icon">SC</span>
           <span>ShiftCraft Ops</span>
         </div>
-        <div class="sidebar-sub">雲端客戶與訂閱管理</div>
+        <div class="sidebar-sub">雲端客戶・AI 營運團隊</div>
       </div>
 
       <nav class="nav-list" aria-label="主導覽">
         <button class="nav-item active" data-tab="overview" id="nav-overview">
           <span class="nav-item-left">總覽</span>
+        </button>
+        <button class="nav-item" data-tab="agents" id="nav-agents">
+          <span class="nav-item-left">AI 營運團隊</span>
+          <span id="nav-agents-badge" class="nav-badge hidden">0</span>
         </button>
         <button class="nav-item" data-tab="accounts" id="nav-accounts">
           <span class="nav-item-left">客戶帳號</span>
@@ -93,6 +97,7 @@
   <!-- Toast Root -->
   <div id="toast-root"></div>
 
+  <script src="/agents-ui.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

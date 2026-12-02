@@ -2,6 +2,11 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { createClient } = require('@supabase/supabase-js');
+const {
+  DEFAULT_AGENT_CONFIGS,
+  createInitialAgentSeedData,
+  getIntegrationsStatus,
+} = require('./ops-agents');
 
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const SIM_FILE = path.join(DATA_DIR, 'sim-store.json');
@@ -352,6 +357,7 @@ function createSeedData() {
         created_at: new Date(now - 10 * day).toISOString(),
       },
     ],
+    ...createInitialAgentSeedData(),
   };
 }
 
@@ -379,9 +385,25 @@ class Store {
     if (fs.existsSync(SIM_FILE)) {
       try {
         this.sim = JSON.parse(fs.readFileSync(SIM_FILE, 'utf8'));
+        let dirty = false;
         if (!this.sim.email_templates || !this.sim.email_templates.length) {
           this.sim.email_templates = DEFAULT_TEMPLATES;
+          dirty = true;
         }
+        const agentSeeds = createInitialAgentSeedData();
+        if (!Array.isArray(this.sim.agent_configs) || !this.sim.agent_configs.length) {
+          this.sim.agent_configs = agentSeeds.agent_configs;
+          dirty = true;
+        }
+        if (!Array.isArray(this.sim.agent_tasks)) {
+          this.sim.agent_tasks = agentSeeds.agent_tasks;
+          dirty = true;
+        }
+        if (!Array.isArray(this.sim.marketing_leads)) {
+          this.sim.marketing_leads = agentSeeds.marketing_leads;
+          dirty = true;
+        }
+        if (dirty) this._saveSim();
         return;
       } catch (e) {
         console.warn('[Store] Failed to parse sim-store.json, regenerating seed data:', e.message);
@@ -402,6 +424,7 @@ class Store {
       supabase_url: this.mode === 'supabase' ? this.supabaseUrl : null,
       has_service_role: this.hasServiceRole,
       email_provider: (process.env.EMAIL_PROVIDER || 'MOCK').toUpperCase(),
+      integrations: getIntegrationsStatus(),
     };
   }
 
@@ -410,6 +433,38 @@ class Store {
     const subs = await this.listSubscriptionEvents({ limit: 8 });
     const threads = await this.listEmailThreads({});
     const openTickets = threads.filter((t) => t.status === 'OPEN' || t.status === 'PENDING').length;
+
+    let agentSummary = {
+      agents: [],
+      pendingApprovalTasks: 0,
+      queuedTasks: 0,
+      pendingLeads: 0,
+      engineerOpenTasks: 0,
+    };
+    try {
+      const [configs, tasks, leads] = await Promise.all([
+        this.listAgentConfigs(),
+        this.listAgentTasks({ limit: 100 }),
+        this.listMarketingLeads({ limit: 100 }),
+      ]);
+      const activeTasks = tasks.filter((t) => !['COMPLETED', 'REJECTED'].includes(t.status));
+      agentSummary = {
+        agents: configs.map((c) => ({
+          agent_key: c.agent_key,
+          display_name: c.display_name,
+          role_title: c.role_title,
+          enabled: c.enabled,
+          autonomy_mode: c.autonomy_mode,
+          active_tasks: activeTasks.filter((t) => t.agent_key === c.agent_key).length,
+        })),
+        pendingApprovalTasks: tasks.filter((t) => t.status === 'AWAITING_APPROVAL').length,
+        queuedTasks: tasks.filter((t) => t.status === 'QUEUED' || t.status === 'IN_PROGRESS').length,
+        pendingLeads: leads.filter((l) => l.status === 'PENDING_REVIEW').length,
+        engineerOpenTasks: activeTasks.filter((t) => t.agent_key === 'engineer').length,
+      };
+    } catch (err) {
+      console.warn('[Overview] Agent summary skipped:', err.message);
+    }
 
     const totalAccounts = accounts.length;
     const activeAccounts = accounts.filter((a) => a.sub_status === 'ACTIVE').length;
@@ -427,6 +482,7 @@ class Store {
         openTickets,
         recentRevenueTwd: totalRevenueTwd,
       },
+      agentSummary,
       recentSubscriptions: subs.slice(0, 6),
       recentThreads: threads.slice(0, 5),
     };
@@ -962,6 +1018,364 @@ class Store {
     if (this.sim.audit_logs.length > 200) this.sim.audit_logs.length = 200;
     this._saveSim();
     return row;
+  }
+
+  // ==================== AI OPERATIONS AGENTS ====================
+  async listAgentConfigs() {
+    const order = { marketing: 1, support: 2, engineer: 3 };
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb.from('shiftcraft_agent_configs').select('*');
+      if (error) throw error;
+      if (!data || !data.length) {
+        const defaults = Object.values(DEFAULT_AGENT_CONFIGS).map((c) => ({
+          ...c,
+          updated_at: new Date().toISOString(),
+        }));
+        const { data: seeded, error: seedErr } = await this.sb
+          .from('shiftcraft_agent_configs')
+          .upsert(defaults, { onConflict: 'agent_key' })
+          .select();
+        if (seedErr) throw seedErr;
+        return (seeded || defaults).sort((a, b) => (order[a.agent_key] || 9) - (order[b.agent_key] || 9));
+      }
+      // Ensure all 3 default agents exist
+      const existingKeys = new Set(data.map((d) => d.agent_key));
+      const missing = Object.values(DEFAULT_AGENT_CONFIGS).filter((c) => !existingKeys.has(c.agent_key));
+      if (missing.length) {
+        await this.sb.from('shiftcraft_agent_configs').upsert(missing, { onConflict: 'agent_key' });
+        data.push(...missing);
+      }
+      return data.sort((a, b) => (order[a.agent_key] || 9) - (order[b.agent_key] || 9));
+    }
+
+    if (!Array.isArray(this.sim.agent_configs) || !this.sim.agent_configs.length) {
+      this.sim.agent_configs = JSON.parse(JSON.stringify(Object.values(DEFAULT_AGENT_CONFIGS)));
+      this._saveSim();
+    }
+    return [...this.sim.agent_configs].sort((a, b) => (order[a.agent_key] || 9) - (order[b.agent_key] || 9));
+  }
+
+  async getAgentConfig(agentKey) {
+    const key = String(agentKey || '').trim().toLowerCase();
+    try {
+      const all = await this.listAgentConfigs();
+      return all.find((c) => c.agent_key === key) || DEFAULT_AGENT_CONFIGS[key] || null;
+    } catch {
+      return DEFAULT_AGENT_CONFIGS[key] || null;
+    }
+  }
+
+  async updateAgentConfig(agentKey, patch) {
+    const key = String(agentKey || '').trim().toLowerCase();
+    const current = await this.getAgentConfig(key);
+    if (!current) throw Object.assign(new Error(`找不到 Agent：${key}`), { status: 404 });
+
+    const next = {
+      agent_key: key,
+      display_name: patch.display_name !== undefined ? String(patch.display_name).trim() : current.display_name,
+      role_title: patch.role_title !== undefined ? String(patch.role_title).trim() : current.role_title,
+      enabled: patch.enabled !== undefined ? Boolean(patch.enabled) : current.enabled,
+      autonomy_mode:
+        patch.autonomy_mode !== undefined
+          ? String(patch.autonomy_mode).toUpperCase()
+          : current.autonomy_mode,
+      system_prompt:
+        patch.system_prompt !== undefined ? String(patch.system_prompt) : current.system_prompt,
+      persona_config:
+        patch.persona_config !== undefined
+          ? { ...(current.persona_config || {}), ...patch.persona_config }
+          : current.persona_config || {},
+      training_examples:
+        Array.isArray(patch.training_examples) ? patch.training_examples : current.training_examples || [],
+      updated_at: new Date().toISOString(),
+    };
+
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_agent_configs')
+        .upsert(next, { onConflict: 'agent_key' })
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    }
+
+    const idx = this.sim.agent_configs.findIndex((c) => c.agent_key === key);
+    if (idx === -1) this.sim.agent_configs.push(next);
+    else this.sim.agent_configs[idx] = next;
+    this._saveSim();
+    return next;
+  }
+
+  async addTrainingExample(agentKey, example) {
+    const current = await this.getAgentConfig(agentKey);
+    if (!current) throw Object.assign(new Error(`找不到 Agent：${agentKey}`), { status: 404 });
+
+    const newExample = {
+      id: `ex-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      type: String(example.type || 'GOOD').toUpperCase() === 'BAD' ? 'BAD' : 'GOOD',
+      post_text: String(example.post_text || '').trim(),
+      reply_text: String(example.reply_text || '').trim(),
+      note: String(example.note || '').trim(),
+      created_at: new Date().toISOString(),
+    };
+    if (!newExample.post_text || !newExample.reply_text) {
+      throw Object.assign(new Error('請填寫原始貼文／問題內容與回覆範例'), { status: 400 });
+    }
+    const nextExamples = [...(current.training_examples || []), newExample];
+    const updated = await this.updateAgentConfig(agentKey, { training_examples: nextExamples });
+    return { config: updated, example: newExample };
+  }
+
+  async deleteTrainingExample(agentKey, exampleId) {
+    const current = await this.getAgentConfig(agentKey);
+    if (!current) throw Object.assign(new Error(`找不到 Agent：${agentKey}`), { status: 404 });
+    const nextExamples = (current.training_examples || []).filter((e) => e.id !== exampleId);
+    return this.updateAgentConfig(agentKey, { training_examples: nextExamples });
+  }
+
+  // ==================== AGENT TASKS ====================
+  async listAgentTasks({ agent_key = '', status = '', priority = '', limit = 100 } = {}) {
+    let rows = [];
+    if (this.mode === 'supabase') {
+      let query = this.sb
+        .from('shiftcraft_agent_tasks')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (agent_key) query = query.eq('agent_key', agent_key.toLowerCase());
+      if (status) query = query.eq('status', status.toUpperCase());
+      if (priority) query = query.eq('priority', priority.toUpperCase());
+      const { data, error } = await query;
+      if (error) throw error;
+      rows = data || [];
+    } else {
+      if (!Array.isArray(this.sim.agent_tasks)) this.sim.agent_tasks = [];
+      rows = [...this.sim.agent_tasks].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      if (agent_key) rows = rows.filter((t) => t.agent_key === agent_key.toLowerCase());
+      if (status) rows = rows.filter((t) => t.status === status.toUpperCase());
+      if (priority) rows = rows.filter((t) => t.priority === priority.toUpperCase());
+      rows = rows.slice(0, limit);
+    }
+    return rows;
+  }
+
+  async getAgentTask(id) {
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_agent_tasks')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    return (this.sim.agent_tasks || []).find((t) => t.id === id) || null;
+  }
+
+  async createAgentTask(input) {
+    const now = new Date().toISOString();
+    const row = {
+      id: crypto.randomUUID(),
+      agent_key: String(input.agent_key || 'marketing').toLowerCase(),
+      task_type: String(input.task_type || 'CUSTOM').toUpperCase(),
+      title: String(input.title || '').trim(),
+      description: String(input.description || '').trim(),
+      priority: String(input.priority || 'MEDIUM').toUpperCase(),
+      status: String(input.status || 'QUEUED').toUpperCase(),
+      source_type: String(input.source_type || 'MANUAL').toUpperCase(),
+      source_ref: String(input.source_ref || ''),
+      handoff_from: String(input.handoff_from || ''),
+      input_payload: input.input_payload || {},
+      output_payload: input.output_payload || {},
+      human_feedback: String(input.human_feedback || ''),
+      created_by: String(input.created_by || 'admin'),
+      created_at: now,
+      updated_at: now,
+    };
+    if (!row.title) {
+      throw Object.assign(new Error('請填寫任務標題'), { status: 400 });
+    }
+
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_agent_tasks')
+        .insert(row)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    }
+    if (!Array.isArray(this.sim.agent_tasks)) this.sim.agent_tasks = [];
+    this.sim.agent_tasks.unshift(row);
+    this._saveSim();
+    return row;
+  }
+
+  async updateAgentTask(id, patch) {
+    const clean = { updated_at: new Date().toISOString() };
+    const fields = [
+      'agent_key',
+      'task_type',
+      'title',
+      'description',
+      'priority',
+      'status',
+      'input_payload',
+      'output_payload',
+      'human_feedback',
+    ];
+    for (const f of fields) {
+      if (patch[f] !== undefined) clean[f] = patch[f];
+    }
+    if (clean.status) clean.status = String(clean.status).toUpperCase();
+    if (clean.priority) clean.priority = String(clean.priority).toUpperCase();
+
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_agent_tasks')
+        .update(clean)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    }
+
+    const idx = (this.sim.agent_tasks || []).findIndex((t) => t.id === id);
+    if (idx === -1) throw Object.assign(new Error('找不到此 Agent 任務'), { status: 404 });
+    this.sim.agent_tasks[idx] = { ...this.sim.agent_tasks[idx], ...clean };
+    this._saveSim();
+    return this.sim.agent_tasks[idx];
+  }
+
+  // ==================== MARKETING LEADS (THREADS PATROL) ====================
+  async listMarketingLeads({ status = '', q = '', limit = 100 } = {}) {
+    let rows = [];
+    if (this.mode === 'supabase') {
+      let query = this.sb
+        .from('shiftcraft_marketing_leads')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(limit);
+      if (status) query = query.eq('status', status.toUpperCase());
+      const { data, error } = await query;
+      if (error) throw error;
+      rows = data || [];
+    } else {
+      if (!Array.isArray(this.sim.marketing_leads)) this.sim.marketing_leads = [];
+      rows = [...this.sim.marketing_leads].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+      if (status) rows = rows.filter((l) => l.status === status.toUpperCase());
+      rows = rows.slice(0, limit);
+    }
+
+    if (q) {
+      const term = q.trim().toLowerCase();
+      rows = rows.filter(
+        (l) =>
+          (l.post_text || '').toLowerCase().includes(term) ||
+          (l.author_handle || '').toLowerCase().includes(term) ||
+          (l.author_name || '').toLowerCase().includes(term) ||
+          (l.detected_pain_point || '').toLowerCase().includes(term) ||
+          (l.draft_reply || '').toLowerCase().includes(term)
+      );
+    }
+    return rows;
+  }
+
+  async getMarketingLead(id) {
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_marketing_leads')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    }
+    return (this.sim.marketing_leads || []).find((l) => l.id === id) || null;
+  }
+
+  async createMarketingLead(input) {
+    const now = new Date().toISOString();
+    const row = {
+      id: crypto.randomUUID(),
+      platform: String(input.platform || 'THREADS').toUpperCase(),
+      external_post_id: String(input.external_post_id || ''),
+      post_url: String(input.post_url || ''),
+      author_handle: String(input.author_handle || '@threads_user'),
+      author_name: String(input.author_name || input.author_handle || 'Threads 餐飲經營者'),
+      post_text: String(input.post_text || '').trim(),
+      matched_keywords: Array.isArray(input.matched_keywords) ? input.matched_keywords : [],
+      detected_pain_point: String(input.detected_pain_point || ''),
+      pain_summary: String(input.pain_summary || ''),
+      relevance_score: Number(input.relevance_score || 75),
+      reply_style: String(input.reply_style || 'PEER_SHARE').toUpperCase(),
+      draft_reply: String(input.draft_reply || ''),
+      human_likeness_score: Number(input.human_likeness_score || 88),
+      ai_smell_warnings: Array.isArray(input.ai_smell_warnings) ? input.ai_smell_warnings : [],
+      status: String(input.status || 'PENDING_REVIEW').toUpperCase(),
+      published_reply_id: String(input.published_reply_id || ''),
+      posted_at: input.posted_at || null,
+      notes: String(input.notes || ''),
+      created_at: now,
+      updated_at: now,
+    };
+
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_marketing_leads')
+        .insert(row)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    }
+    if (!Array.isArray(this.sim.marketing_leads)) this.sim.marketing_leads = [];
+    this.sim.marketing_leads.unshift(row);
+    this._saveSim();
+    return row;
+  }
+
+  async updateMarketingLead(id, patch) {
+    const clean = { updated_at: new Date().toISOString() };
+    const fields = [
+      'post_url',
+      'author_handle',
+      'author_name',
+      'detected_pain_point',
+      'pain_summary',
+      'relevance_score',
+      'reply_style',
+      'draft_reply',
+      'human_likeness_score',
+      'ai_smell_warnings',
+      'status',
+      'published_reply_id',
+      'posted_at',
+      'notes',
+    ];
+    for (const f of fields) {
+      if (patch[f] !== undefined) clean[f] = patch[f];
+    }
+    if (clean.status) clean.status = String(clean.status).toUpperCase();
+
+    if (this.mode === 'supabase') {
+      const { data, error } = await this.sb
+        .from('shiftcraft_marketing_leads')
+        .update(clean)
+        .eq('id', id)
+        .select()
+        .single();
+      if (error) throw error;
+      return data;
+    }
+
+    const idx = (this.sim.marketing_leads || []).findIndex((l) => l.id === id);
+    if (idx === -1) throw Object.assign(new Error('找不到此 Threads 潛在客戶紀錄'), { status: 404 });
+    this.sim.marketing_leads[idx] = { ...this.sim.marketing_leads[idx], ...clean };
+    this._saveSim();
+    return this.sim.marketing_leads[idx];
   }
 }
 

@@ -177,6 +177,100 @@ function buildOpenApiSpec(baseUrl) {
           responses: { '201': { description: '已生成並歸檔系統問題改善報告' } },
         },
       },
+      '/api/v1/agents': {
+        get: {
+          operationId: 'listAgents',
+          summary: '取得行銷 / 客服 / 工程師三位 AI Agent 的設定、訓練狀態與即時指標',
+          responses: { '200': { description: 'AI Agent 清單與指標' } },
+        },
+      },
+      '/api/v1/agents/marketing/patrol': {
+        post: {
+          operationId: 'runThreadsPatrol',
+          summary: '觸發行銷 Agent 執行 Threads 餐飲痛點海巡並生成台灣口吻回覆草稿',
+          requestBody: {
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    keywords: { type: 'array', items: { type: 'string' } },
+                    limit: { type: 'integer', default: 3 },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: '海巡結果與新增待審核貼文清單' } },
+        },
+      },
+      '/api/v1/agents/marketing/ingest': {
+        post: {
+          operationId: 'ingestThreadsPost',
+          summary: '匯入外部抓取或手動貼入的 Threads 餐飲貼文，由行銷 Agent 分析痛點並撰寫去 AI 味台灣口吻留言',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['post_text'],
+                  properties: {
+                    post_text: { type: 'string' },
+                    author_handle: { type: 'string' },
+                    post_url: { type: 'string' },
+                    external_post_id: { type: 'string' },
+                    reply_style: { type: 'string', enum: ['SOFT_EMPATHY', 'PEER_SHARE', 'DIRECT_INTRO'] },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: '已分析並建立待審核回覆草稿' } },
+        },
+      },
+      '/api/v1/agent-tasks': {
+        get: {
+          operationId: 'listAgentTasks',
+          summary: '查詢行銷 / 客服 / 工程師 Agent 的統一任務清單',
+          parameters: [
+            { name: 'agent_key', in: 'query', schema: { type: 'string', enum: ['marketing', 'support', 'engineer'] } },
+            { name: 'status', in: 'query', schema: { type: 'string' } },
+          ],
+          responses: { '200': { description: 'Agent 任務清單' } },
+        },
+        post: {
+          operationId: 'createAgentTask',
+          summary: '指派新任務給指定 AI Agent',
+          requestBody: {
+            required: true,
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['agent_key', 'title'],
+                  properties: {
+                    agent_key: { type: 'string', enum: ['marketing', 'support', 'engineer'] },
+                    task_type: { type: 'string' },
+                    title: { type: 'string' },
+                    description: { type: 'string' },
+                    priority: { type: 'string', enum: ['HIGH', 'MEDIUM', 'LOW'], default: 'MEDIUM' },
+                  },
+                },
+              },
+            },
+          },
+          responses: { '201': { description: '已建立 Agent 任務' } },
+        },
+      },
+      '/api/v1/agent-tasks/{id}/run': {
+        post: {
+          operationId: 'runAgentTask',
+          summary: '觸發指定 Agent 執行任務（工程師分析修復方案 / 行銷海巡 / 客服產出改善報告）',
+          parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+          responses: { '200': { description: '任務執行結果' } },
+        },
+      },
       '/api/v1/audit-logs': {
         get: {
           operationId: 'listAuditLogs',

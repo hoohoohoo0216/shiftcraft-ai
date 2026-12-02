@@ -26,7 +26,20 @@
       "value": "MOCK"
     },
     "GEMINI_API_KEY": {
-      "description": "選填：Gemini API Key（留空使用內建知識庫）",
+      "description": "選填：Gemini API Key（留空使用內建知識庫與台灣口吻範本）",
+      "required": false
+    },
+    "THREADS_ACCESS_TOKEN": {
+      "description": "選填：Meta Threads API Access Token（供行銷 Agent 即時海巡與發布留言）",
+      "required": false
+    },
+    "GITHUB_TOKEN": {
+      "description": "選填：GitHub Personal Access Token（供工程師 Agent 一鍵建立修復 Issue）",
+      "required": false
+    },
+    "GITHUB_REPO": {
+      "description": "工程師 Agent 對應的 GitHub 專案（owner/repo）",
+      "value": "hoohoohoo0216/shiftcraft-ai",
       "required": false
     }
   },

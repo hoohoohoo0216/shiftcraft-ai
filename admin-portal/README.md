@@ -9,10 +9,14 @@
    - 記錄客戶初次訂閱、方案升級、續約與金流單號。
    - **初次訂閱**（`TRIAL → ACTIVE` 或直接建立正式帳號）與 **方案升級**（如 `STARTER → PRO`、`PRO → ENTERPRISE`）時，自動寄出《歡迎信》與《使用說明信》。
 3. **客服信箱**：收信、回覆、撰寫新信、標記結案，右側即時顯示該客戶的品牌方案與門市上限；內建「模擬客戶來信」方便上線前測試。
-4. **AI Agent 標準化介面**：
-   - 所有管理動作皆對應 `/api/v1/*` REST API，支援 `X-API-Key` 與 `X-Agent-Name` Header。
+4. **AI 營運團隊指揮中心（行銷 / 客服 / 工程師三位一體）**：
+   - **📣 行銷 Agent（Threads 海巡專員）**：針對台灣餐飲關鍵字海巡 Threads 貼文（支援 Meta Threads API 或手動貼文／外部爬蟲匯入），自動分析排班／打卡／算薪水痛點、以去 AI 味的台灣口吻擬定留言草稿，內建「台灣真人感檢測」與「Few-Shot 範例訓練庫＋口吻測試沙盒」。
+   - **🎧 客服 Agent（解答與改善報告）**：即時驅動客戶端 AI 客服機器人與 Email 擬稿，統整所有提問產出《系統問題改善報告》，遇到系統 Bug 或高優先案件可自動／一鍵轉派給工程師 Agent。
+   - **🛠️ 工程師 Agent（診斷與修改系統）**：接收客服轉派與改善報告任務，自動定位 `shiftcraft-ai` 相關檔案並產出技術根因、修改步驟、驗收清單、Coding Agent 修復指令，並支援一鍵建立 GitHub Issue。
+5. **AI Agent 標準化介面**：
+   - 所有管理與多 Agent 任務動作皆對應 `/api/v1/*` REST API，支援 `X-API-Key` 與 `X-Agent-Name` Header。
    - 提供 `/api/v1/openapi.json`（OpenAPI 3.1 規格），可直接匯入 Claude / OpenAI / n8n / Dify / MCP 工具。
-   - 完整操作稽核日誌，清楚區分管理員與 AI Agent 的每次操作。
+   - 完整操作稽核日誌，清楚區分管理員與各 AI Agent 的每次操作與交接紀錄。
 
 ---
 
