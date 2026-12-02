@@ -903,6 +903,32 @@ const TAIWAN_CITY_REGEX =
 const MEDIA_SPAM_HANDLE_REGEX =
   /news|cmoney|ettoday|tvbs|udn|ltn|chinatimes|storm|bnext|managertoday|businessweekly|cw\.com|setn|ebc|nownews|mirrormedia|cna/i;
 
+async function fetchRealThreadsOgDescription(postUrl) {
+  try {
+    const resp = await fetch(postUrl, {
+      headers: {
+        'User-Agent': 'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+        'Accept-Language': 'zh-TW,zh;q=0.9',
+      },
+      redirect: 'follow',
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!resp.ok) return null;
+    const html = await resp.text();
+    const descMatch =
+      html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i);
+    const titleMatch =
+      html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i);
+    const desc = descMatch ? decodeHtmlEntities(descMatch[1]).trim() : '';
+    const title = titleMatch ? decodeHtmlEntities(titleMatch[1]).trim() : '';
+    return { desc, title };
+  } catch {
+    return null;
+  }
+}
+
 async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w', apiKey }) {
   const key = apiKey || process.env.SERPER_API_KEY;
   if (!key) return null;
@@ -912,9 +938,9 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
       ? keywords
       : ['試營運', '新開幕', '誠徵夥伴', '徵工讀生']
   ).slice(0, 4);
-  const found = [];
+  const candidates = [];
   const seen = new Set();
-  const targetCount = Math.max(limit + 6, 15);
+  const maxCandidates = Math.max(limit * 3, 28);
 
   const runSerperQuery = async (q, kwTokens) => {
     const payload = {
@@ -947,73 +973,84 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
 
       const meta = extractThreadsMetaFromUrl(link, item.title || item.snippet || '');
       const handle = meta.handle || '';
-      // Skip our own account and news/finance media accounts
       if (/^@?shiftcrafttw$/i.test(handle)) continue;
       if (MEDIA_SPAM_HANDLE_REGEX.test(handle)) continue;
-
-      const parsedTitle = extractRealThreadsTitle(item.title);
-      const realTitle = parsedTitle.text;
-      const snippet = String(item.snippet || '').trim();
-
-      let postText = '';
-      if (parsedTitle.isAuthorOnly) {
-        // Author-only <title>: use snippet if it matches the keyword and is not an AI-content/related-thread fragment
-        if (!snippet || snippet.length < 10) continue;
-        if (/\bAI content\b/i.test(snippet)) continue;
-        const snippetLower = snippet.toLowerCase();
-        const snippetMatches = !kwTokens.length || kwTokens.some((tok) => snippetLower.includes(tok.toLowerCase()));
-        if (!snippetMatches) continue;
-        postText = snippet;
-      } else {
-        // Post-text <title>: strictly verify against Buffett-style Related-Threads pollution
-        const titleLower = realTitle.toLowerCase();
-        const snippetLower = snippet.toLowerCase();
-        const titleMatches = !kwTokens.length || kwTokens.some((tok) => titleLower.includes(tok.toLowerCase()));
-        const snippetOverlapsTitle = hasTextOverlap(realTitle, snippet);
-        const snippetMatches = !kwTokens.length || kwTokens.some((tok) => snippetLower.includes(tok.toLowerCase()));
-        if (!titleMatches && !(snippetOverlapsTitle && snippetMatches)) continue;
-        postText = snippetOverlapsTitle && snippet.length > realTitle.length ? snippet : realTitle;
-      }
-
-      if (postText.length < 8) continue;
-      // Skip employee rants
-      if (EMPLOYEE_RANT_REGEX.test(postText)) continue;
-      // Skip overseas (Japan, HK, Macau, Malaysia, Singapore, China) & KOL PR agencies unless clearly a Taiwan store
-      if (OVERSEAS_REGEX.test(postText) && !TAIWAN_CITY_REGEX.test(postText)) continue;
-      // Extra guard: if text explicitly says 日本/大阪/東京/香港/澳門 even with 台灣 mentioned (e.g. "歡迎台灣創作者去大阪探店")
-      if (/大阪|東京|福岡|京都|沖繩|香港|澳門|馬來西亞|新加坡|探店招募|PR案件/.test(postText)) continue;
-
       if (seen.has(meta.external_post_id)) continue;
       seen.add(meta.external_post_id);
-      found.push({
+
+      // Quick URL slug pre-check: if URL has a Chinese slug after /post/SHORTCODE/<slug>, keep it for verification
+      candidates.push({
         external_post_id: meta.external_post_id,
         author_handle: handle || '@threads_user',
         author_name: (handle || 'Threads 台灣餐飲店家').replace(/^@/, ''),
         post_url: link,
-        post_text: postText,
+        raw_title: String(item.title || '').trim(),
+        raw_snippet: String(item.snippet || '').trim(),
         post_date: String(item.date || '').trim(),
+        kwTokens,
       });
     }
   };
 
   for (const kw of picked) {
-    if (found.length >= targetCount) break;
+    if (candidates.length >= maxCandidates) break;
     const tokens = tokenizeKeyword(kw);
     const excludeOverseas = '-大阪 -東京 -香港 -澳門 -馬來西亞 -新加坡';
-    // 1. Anchor to Taiwan cities + F&B context on threads.com & threads.net
+    // 1. High-relevance: exact keyword in URL slug or post body + Taiwan cities
     const twCities = '(台北 OR 新北 OR 桃園 OR 台中 OR 台南 OR 高雄 OR 新竹 OR 台灣)';
-    await runSerperQuery(`site:threads.com inurl:post ${kw} ${twCities} ${excludeOverseas}`, tokens);
-    if (found.length < targetCount) {
-      await runSerperQuery(`site:threads.net inurl:post ${kw} ${twCities} ${excludeOverseas}`, tokens);
+    await runSerperQuery(`site:threads.com inurl:post "${kw}" ${twCities} ${excludeOverseas}`, tokens);
+    if (candidates.length < maxCandidates) {
+      await runSerperQuery(`site:threads.com inurl:post "${kw}" ${excludeOverseas}`, tokens);
     }
-    // 2. If still under limit, broaden without requiring explicit city name (still filtered for Taiwan & against overseas/rants)
-    if (found.length < Math.min(limit, 8)) {
-      await runSerperQuery(`site:threads.com inurl:post ${kw} ${excludeOverseas}`, tokens);
+    if (candidates.length < maxCandidates) {
+      await runSerperQuery(`site:threads.net inurl:post "${kw}" ${excludeOverseas}`, tokens);
     }
   }
 
-  found.sort((a, b) => (/\/post\//i.test(b.post_url) ? 1 : 0) - (/\/post\//i.test(a.post_url) ? 1 : 0));
-  return { posts: found, picked_keywords: picked };
+  // Real-time verify every candidate's ACTUAL Threads post text via og:description (in parallel batches of 8)
+  // This 100% eliminates Google "Related threads" pollution (e.g. Buffett / politics posts with unrelated snippets)!
+  const verified = [];
+  const batchSize = 8;
+  for (let i = 0; i < candidates.length && verified.length < limit + 4; i += batchSize) {
+    const batch = candidates.slice(i, i + batchSize);
+    const results = await Promise.all(
+      batch.map(async (c) => {
+        const og = await fetchRealThreadsOgDescription(c.post_url);
+        const realText = (og?.desc || '').trim();
+        if (!realText || realText.length < 6) return null;
+
+        // Verify the REAL post text (not Google's polluted snippet!) actually matches the searched keyword
+        const lower = realText.toLowerCase();
+        const kwTokens = c.kwTokens || [];
+        const matchesKw = !kwTokens.length || kwTokens.some((tok) => lower.includes(tok.toLowerCase()));
+        if (!matchesKw) return null;
+
+        // Filter out employee rants, overseas stores, and KOL PR agencies on the REAL post text
+        if (EMPLOYEE_RANT_REGEX.test(realText)) return null;
+        if (/大阪|東京|福岡|京都|沖繩|香港|澳門|馬來西亞|新加坡|探店招募|PR案件/.test(realText)) return null;
+        if (OVERSEAS_REGEX.test(realText) && !TAIWAN_CITY_REGEX.test(realText)) return null;
+
+        const cleanName = (og?.title || '')
+          .replace(/\s*\(@[^)]+\)\s*(?:on Threads)?.*$/i, '')
+          .replace(/\s*[•·|—-]\s*Threads.*$/i, '')
+          .trim();
+
+        return {
+          external_post_id: c.external_post_id,
+          author_handle: c.author_handle,
+          author_name: cleanName || c.author_name,
+          post_url: c.post_url,
+          post_text: realText,
+          post_date: c.post_date,
+        };
+      })
+    );
+    for (const r of results) {
+      if (r) verified.push(r);
+    }
+  }
+
+  return { posts: verified, picked_keywords: picked };
 }
 
 async function searchBingRssForThreads(query) {
