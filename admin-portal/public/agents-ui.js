@@ -1378,14 +1378,20 @@ function bindSandboxSaveBtn() {
 
 // ==================== SHARED ACTIONS & MODALS ====================
 async function triggerThreadsPatrol() {
-  showToast('行銷 Agent 正在執行 Threads 餐飲痛點海巡…');
+  showToast('行銷 Agent 正在透過 Threads API 執行真實海巡…');
   try {
     const res = await api('/api/v1/agents/marketing/patrol', {
       method: 'POST',
-      body: JSON.stringify({ limit: 3 }),
+      body: JSON.stringify({ limit: 5 }),
     });
-    const modeLabel = res.source_mode === 'THREADS_LIVE_API' ? 'Threads 即時 API' : '模擬海巡';
-    showToast(`海巡完成（${modeLabel}）！新增 ${res.leads?.length || 0} 篇餐飲貼文草稿待審核`);
+    const count = res.leads?.length || 0;
+    if (count > 0) {
+      showToast(`Threads 真實海巡完成！新增 ${count} 篇貼文草稿待審核`);
+    } else if (res.notice) {
+      showToast(res.notice);
+    } else {
+      showToast('Threads 海巡完成，目前沒有新的符合貼文');
+    }
     await loadAgentsHub('threads');
   } catch (err) {
     showToast(err.message);

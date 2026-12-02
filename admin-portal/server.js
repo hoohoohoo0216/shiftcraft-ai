@@ -1142,7 +1142,7 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       : typeof body.keywords === 'string' && body.keywords.trim()
       ? body.keywords.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean)
       : undefined;
-    const limit = Math.min(8, Math.max(1, Number(body.limit || 3)));
+    const limit = Math.min(10, Math.max(1, Number(body.limit || 5)));
 
     const patrolRes = await patrolThreads({
       agentConfig: marketingCfg,
@@ -1160,17 +1160,17 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
     const task = await store.createAgentTask({
       agent_key: 'marketing',
       task_type: 'THREADS_PATROL',
-      title: `Threads 餐飲痛點海巡完成（發現 ${savedLeads.length} 篇貼文）`,
-      description: `模式：${patrolRes.source_mode === 'THREADS_LIVE_API' ? 'Threads 即時 API' : '模擬海巡示範'} · 關鍵字：${patrolRes.keywords_used.slice(0, 6).join('、')}`,
+      title: `Threads 真實海巡完成（新增 ${savedLeads.length} 篇貼文）`,
+      description: `Threads 即時 API · 關鍵字：${patrolRes.keywords_used.slice(0, 6).join('、')}${patrolRes.notice ? `\n${patrolRes.notice}` : ''}`,
       priority: 'MEDIUM',
       status: savedLeads.length ? 'AWAITING_APPROVAL' : 'COMPLETED',
       source_type: 'MANUAL',
       input_payload: { keywords: patrolRes.keywords_used, limit },
       output_payload: {
-        source_mode: patrolRes.source_mode,
+        source_mode: 'THREADS_LIVE_API',
         discovered_count: savedLeads.length,
         lead_ids: savedLeads.map((l) => l.id),
-        api_error: patrolRes.api_error,
+        notice: patrolRes.notice || '',
       },
       created_by: req.actor.type === 'ai-agent' ? `ai-agent:${req.actor.name}` : 'admin',
     });
@@ -1180,18 +1180,18 @@ app.post('/api/v1/agents/marketing/patrol', async (req, res) => {
       actor_name: 'Marketing-Agent',
       action: 'marketing.threads.patrol',
       target: task.id,
-      summary: `行銷 Agent 完成 Threads 海巡（${patrolRes.source_mode}），挖掘 ${savedLeads.length} 篇餐飲痛點貼文並產出台灣口吻草稿`,
-      payload: { source_mode: patrolRes.source_mode, count: savedLeads.length },
+      summary: `行銷 Agent 完成 Threads 真實海巡，新增 ${savedLeads.length} 篇餐飲痛點貼文並產出台灣口吻草稿`,
+      payload: { source_mode: 'THREADS_LIVE_API', count: savedLeads.length },
     });
 
     res.status(201).json({
-      source_mode: patrolRes.source_mode,
-      api_error: patrolRes.api_error,
+      source_mode: 'THREADS_LIVE_API',
+      notice: patrolRes.notice || '',
       leads: savedLeads,
       task,
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.status || 500).json({ error: err.message });
   }
 });
 

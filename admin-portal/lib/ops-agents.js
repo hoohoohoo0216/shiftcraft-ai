@@ -414,58 +414,6 @@ ${customHint ? `老闆額外指示：${customHint}` : ''}
   };
 }
 
-// Realistic Taiwanese F&B Threads posts pool for simulation mode (when THREADS_ACCESS_TOKEN is not yet configured)
-const SIMULATED_THREADS_POSTS = [
-  {
-    external_post_id: 'th-sim-1001',
-    author_handle: '@brunch_boss_lin',
-    author_name: '林老闆｜板橋早午餐日常',
-    post_url: 'https://www.threads.net/@brunch_boss_lin',
-    post_text:
-      '每個禮拜天半夜都還在改班表真的要發瘋，工讀生一下說期中考一下說家裡有事，改來改去最怕不小心排到連上七天或未滿11小時，餐飲業排班到底怎麼解啊...',
-  },
-  {
-    external_post_id: 'th-sim-1002',
-    author_handle: '@bubbletea_mgr_tw',
-    author_name: '手搖飲店長阿凱',
-    post_url: 'https://www.threads.net/@bubbletea_mgr_tw',
-    post_text:
-      '今天月底算薪水又對到凌晨兩點，紙本打卡單油膩膩還有人忘記打下班卡，1.34 跟 1.67 加班費按計算機按到眼睛快瞎掉，有沒有適合小店的打卡算薪工具啊？',
-  },
-  {
-    external_post_id: 'th-sim-1003',
-    author_handle: '@ramen_taichung_chen',
-    author_name: '台中拉麵小店創業中',
-    post_url: 'https://www.threads.net/@ramen_taichung_chen',
-    post_text:
-      '下個月準備開第二家分店了，結果光是兩間店跨店支援的人力調度跟工時計算就快把我搞瘋，Excel 已經貼到不知道哪一版才是最新了😭',
-  },
-  {
-    external_post_id: 'th-sim-1004',
-    author_handle: '@izakaya_night_owl',
-    author_name: '東區居酒屋老闆娘',
-    post_url: 'https://www.threads.net/@izakaya_night_owl',
-    post_text:
-      '剛錄取兩位超認真的越南籍外場夥伴，唯一困擾是每次在 LINE 群組發中文班表跟請假規則他們都要翻譯好久，常常看錯班別，其他餐飲同行都怎麼處理？',
-  },
-  {
-    external_post_id: 'th-sim-1005',
-    author_handle: '@hotpot_store_chief',
-    author_name: '火鍋店值班店長',
-    post_url: 'https://www.threads.net/@hotpot_store_chief',
-    post_text:
-      '昨天抓到工讀生還沒到店就叫同事幫忙打卡，氣到不行！想換手機定位打卡但叫兼職裝一堆 App 大家又嫌麻煩，餐飲業真的好難管...',
-  },
-  {
-    external_post_id: 'th-sim-1006',
-    author_handle: '@cafe_tainan_slow',
-    author_name: '台南老宅咖啡廳',
-    post_url: 'https://www.threads.net/@cafe_tainan_slow',
-    post_text:
-      '開店一年第一次遇到勞檢提醒才發現工時紀錄跟加班費明細都要留存好，以前都隨便用記事本跟現金袋發薪，現在要補整理超崩潰，求推薦簡單好上手的系統！',
-  },
-];
-
 function resolveThreadsAuth(agentConfig) {
   const saved = agentConfig?.persona_config?.threads_auth || {};
   const accessToken = saved.access_token || process.env.THREADS_ACCESS_TOKEN || '';
@@ -587,9 +535,14 @@ async function refreshThreadsLongLivedToken(accessToken) {
 
 async function searchThreadsLiveApi({ keywords, limit = 5, accessToken }) {
   const token = accessToken || process.env.THREADS_ACCESS_TOKEN;
-  if (!token) return null;
+  if (!token) {
+    throw Object.assign(
+      new Error('尚未綁定 Threads 帳號，請先點「🔗 綁定 Threads 帳號」完成連線！'),
+      { status: 400 }
+    );
+  }
 
-  const pickedKeywords = (keywords || []).slice(0, 3);
+  const pickedKeywords = (keywords || []).slice(0, 5);
   const found = [];
   const seen = new Set();
 
@@ -598,13 +551,16 @@ async function searchThreadsLiveApi({ keywords, limit = 5, accessToken }) {
     const url = `https://graph.threads.net/v1.0/keyword_search?q=${encodeURIComponent(
       kw
     )}&search_type=RECENT&fields=id,text,username,permalink,timestamp&limit=${Math.min(
-      10,
-      limit
+      25,
+      Math.max(5, limit * 2)
     )}&access_token=${encodeURIComponent(token)}`;
     const resp = await fetch(url);
     if (!resp.ok) {
       const errText = await resp.text().catch(() => '');
-      throw new Error(`Threads API 搜尋失敗 (${resp.status}): ${errText.slice(0, 200)}`);
+      throw Object.assign(
+        new Error(`Threads API 搜尋失敗 (${resp.status})：${errText.slice(0, 220)}`),
+        { status: 502 }
+      );
     }
     const data = await resp.json();
     for (const item of data.data || []) {
@@ -626,46 +582,40 @@ async function searchThreadsLiveApi({ keywords, limit = 5, accessToken }) {
 async function patrolThreads({
   agentConfig = DEFAULT_AGENT_CONFIGS.marketing,
   keywords,
-  limit = 3,
+  limit = 5,
   existingExternalIds = new Set(),
 }) {
   const persona = agentConfig?.persona_config || {};
   const threadsAuth = resolveThreadsAuth(agentConfig);
+  if (!threadsAuth.connected) {
+    throw Object.assign(
+      new Error('尚未綁定 Threads 帳號，請先點「🔗 綁定 Threads 帳號」完成 Meta Threads API 連線再執行海巡！'),
+      { status: 400 }
+    );
+  }
+
   const activeKeywords = (keywords && keywords.length ? keywords : persona.keywords) || [
     '餐飲排班',
     '算薪水',
     '打卡',
   ];
 
-  let rawPosts = [];
-  let sourceMode = 'SIMULATION';
-  let apiError = null;
+  const livePosts = await searchThreadsLiveApi({
+    keywords: activeKeywords,
+    limit: limit + 5,
+    accessToken: threadsAuth.access_token,
+  });
 
-  if (threadsAuth.connected) {
-    try {
-      const livePosts = await searchThreadsLiveApi({
-        keywords: activeKeywords,
-        limit: limit + 2,
-        accessToken: threadsAuth.access_token,
-      });
-      if (Array.isArray(livePosts) && livePosts.length > 0) {
-        rawPosts = livePosts;
-        sourceMode = 'THREADS_LIVE_API';
-      } else if (Array.isArray(livePosts)) {
-        apiError =
-          'Threads API 已連線，但 keyword_search 回傳 0 筆（注意：Meta 在 threads_keyword_search 通過 App Review 前僅會搜尋自己帳號的貼文，建議先用「手動貼入貼文」搭配 API 發布）。';
-      }
-    } catch (err) {
-      apiError = err.message;
-      console.warn('[Threads Patrol] Live API failed, falling back to simulation:', err.message);
-    }
-  }
+  const rawPosts = (livePosts || [])
+    .filter((p) => !existingExternalIds.has(p.external_post_id))
+    .slice(0, limit);
 
-  if (sourceMode === 'SIMULATION') {
-    const unseen = SIMULATED_THREADS_POSTS.filter((p) => !existingExternalIds.has(p.external_post_id));
-    rawPosts = (unseen.length ? unseen : SIMULATED_THREADS_POSTS).slice(0, limit);
-  } else {
-    rawPosts = rawPosts.filter((p) => !existingExternalIds.has(p.external_post_id)).slice(0, limit);
+  let notice = '';
+  if (!livePosts.length) {
+    notice =
+      'Threads API 搜尋成功，但本次關鍵字查無符合貼文（提醒：若 Meta App 的 threads_keyword_search 尚未通過 App Review，Meta 只會回傳自己帳號的貼文；你也可以先調整關鍵字或使用「➕ 貼入 Threads 貼文分析」）。';
+  } else if (!rawPosts.length) {
+    notice = `Threads API 查到 ${livePosts.length} 篇貼文，但皆已在海巡佇列中（無重複匯入）。`;
   }
 
   const discovered = [];
@@ -678,7 +628,7 @@ async function patrolThreads({
     });
     discovered.push({
       platform: 'THREADS',
-      external_post_id: post.external_post_id || `th-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      external_post_id: post.external_post_id,
       post_url: post.post_url || '',
       author_handle: post.author_handle || '@threads_user',
       author_name: post.author_name || post.author_handle || 'Threads 餐飲經營者',
@@ -696,8 +646,8 @@ async function patrolThreads({
   }
 
   return {
-    source_mode: sourceMode,
-    api_error: apiError,
+    source_mode: 'THREADS_LIVE_API',
+    notice,
     keywords_used: activeKeywords,
     leads: discovered,
   };
@@ -1083,58 +1033,7 @@ function createInitialAgentSeedData() {
   const hr = 3600000;
   return {
     agent_configs: JSON.parse(JSON.stringify(Object.values(DEFAULT_AGENT_CONFIGS))),
-    marketing_leads: [
-      {
-        id: crypto.randomUUID(),
-        platform: 'THREADS',
-        external_post_id: 'th-sim-1001',
-        post_url: 'https://www.threads.net/@brunch_boss_lin',
-        author_handle: '@brunch_boss_lin',
-        author_name: '林老闆｜板橋早午餐日常',
-        post_text:
-          '每個禮拜天半夜都還在改班表真的要發瘋，工讀生一下說期中考一下說家裡有事，改來改去最怕不小心排到連上七天或未滿11小時，餐飲業排班到底怎麼解啊...',
-        matched_keywords: ['班表', '餐飲排班', '工讀生'],
-        detected_pain_point: '排班耗時 / 怕違勞基法',
-        pain_summary: '貼文反映「排班耗時 / 怕違勞基法」痛點；建議切入點：AI 智慧排班自動避開台灣勞基法超時、連班與未滿 11 小時休息間隔。',
-        relevance_score: 96,
-        reply_style: 'PEER_SHARE',
-        draft_reply:
-          '排班排到懷疑人生＋1，以前用 Excel 每次有人臨時請假都怕不小心排到連班或超時被罰🫠\n後來我們店換用班匠（ShiftCraft AI），規則設好直接幫你排、違規會先擋下來，省超多心力。現在好像有 1 個月免費試用，有空可以玩看看',
-        human_likeness_score: 96,
-        ai_smell_warnings: [],
-        status: 'PENDING_REVIEW',
-        published_reply_id: '',
-        posted_at: null,
-        notes: '高意向早午餐老闆，建議審核後直接留言互動',
-        created_at: new Date(now - 2 * hr).toISOString(),
-        updated_at: new Date(now - 2 * hr).toISOString(),
-      },
-      {
-        id: crypto.randomUUID(),
-        platform: 'THREADS',
-        external_post_id: 'th-sim-1002',
-        post_url: 'https://www.threads.net/@bubbletea_mgr_tw',
-        author_handle: '@bubbletea_mgr_tw',
-        author_name: '手搖飲店長阿凱',
-        post_text:
-          '今天月底算薪水又對到凌晨兩點，紙本打卡單油膩膩還有人忘記打下班卡，1.34 跟 1.67 加班費按計算機按到眼睛快瞎掉，有沒有適合小店的打卡算薪工具啊？',
-        matched_keywords: ['算薪水', '加班費', '打卡'],
-        detected_pain_point: '算薪水 / 加班費計算崩潰',
-        pain_summary: '貼文反映「算薪水 / 加班費計算崩潰」痛點；建議切入點：考勤工時自動串薪資，1.34/1.67 加班費自動算好，月底一鍵匯出銀行轉帳 CSV。',
-        relevance_score: 94,
-        reply_style: 'PEER_SHARE',
-        draft_reply:
-          '紙本卡鐘月底真的會對到懷疑人生，光問「你這天到底幾點下班」就飽了😂\n改用 LINE 打卡其實差很多，員工不用裝 App、有漏打直接手機補卡簽核，月底加班費倍率直接幫你算好匯出。我們自己是用班匠，單店一個月幾百塊而已，可以去試用看看有沒有合手',
-        human_likeness_score: 98,
-        ai_smell_warnings: [],
-        status: 'PENDING_REVIEW',
-        published_reply_id: '',
-        posted_at: null,
-        notes: '主動求推薦工具，成交機率高',
-        created_at: new Date(now - 4 * hr).toISOString(),
-        updated_at: new Date(now - 4 * hr).toISOString(),
-      },
-    ],
+    marketing_leads: [],
     agent_tasks: [
       {
         id: crypto.randomUUID(),
