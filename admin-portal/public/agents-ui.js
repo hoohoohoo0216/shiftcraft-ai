@@ -810,8 +810,10 @@ function renderLeadCard(l) {
           }
           ${
             l.status !== 'POSTED' && l.status !== 'REPLIED_BACK'
-              ? `<button class="btn btn-sm btn-primary lead-publish-btn">🚀 核准並發布留言</button>`
-              : `<span class="cell-sub">發布時間：${fmtDateTime(l.posted_at || l.updated_at)}</span>`
+              ? /^\d+$/.test(String(l.external_post_id || '').trim())
+                ? `<button class="btn btn-sm btn-primary lead-publish-btn" data-api-reply="1" data-post-url="${esc(l.post_url || '')}">🚀 核准並 API 自動留言</button>`
+                : `<button class="btn btn-sm btn-primary lead-publish-btn" data-api-reply="0" data-post-url="${esc(l.post_url || '')}" title="Meta API 未通過官方搜尋審核前不允許自動留言他人貼文，點擊會自動複製並開啟原貼文">📋 複製留言並開啟原貼文 ↗</button>`
+              : `<span class="cell-sub">處理時間：${fmtDateTime(l.posted_at || l.updated_at)}</span>`
           }
         </div>
       </div>
@@ -904,8 +906,19 @@ function bindLeadCardEvents(container) {
     const pubBtn = card.querySelector('.lead-publish-btn');
     if (pubBtn) {
       pubBtn.onclick = async () => {
+        const isApiReply = pubBtn.dataset.apiReply === '1';
+        const postUrl = pubBtn.dataset.postUrl || '';
+        const origLabel = pubBtn.textContent;
         pubBtn.disabled = true;
-        pubBtn.textContent = '發布中…';
+        pubBtn.textContent = isApiReply ? '發布中…' : '處理中…';
+        if (!isApiReply) {
+          try {
+            await navigator.clipboard.writeText(textarea.value);
+          } catch {}
+          if (postUrl) {
+            window.open(postUrl, '_blank', 'noopener,noreferrer');
+          }
+        }
         try {
           const res = await api(`/api/v1/agents/marketing/leads/${encodeURIComponent(id)}/publish`, {
             method: 'POST',
@@ -916,12 +929,12 @@ function bindLeadCardEvents(container) {
               await navigator.clipboard.writeText(textarea.value);
             } catch {}
           }
-          showToast(res.publish?.message || '已核准並發布留言！');
+          showToast(res.publish?.message || '已完成處理！');
           await loadAgentsHub('threads');
         } catch (err) {
           showToast(err.message);
           pubBtn.disabled = false;
-          pubBtn.textContent = '🚀 核准並發布留言';
+          pubBtn.textContent = origLabel;
         }
       };
     }

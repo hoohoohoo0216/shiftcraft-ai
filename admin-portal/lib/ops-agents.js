@@ -1175,8 +1175,8 @@ async function publishThreadsReply({ externalPostId, replyText, agentConfig = nu
       mode: !token ? 'MANUAL_COPY' : 'MANUAL_COPY_NON_API_ID',
       published_reply_id: '',
       message: !token
-        ? '尚未綁定 Threads 帳號，已自動複製留言並標記完成，請貼到 Threads 原貼文下方！'
-        : '此貼文為模擬示範或手動貼入（無 Threads 數字貼文 ID），已自動複製留言，請點「開啟原貼文」貼上回覆！',
+        ? '尚未綁定 Threads 帳號，已複製留言並開啟原貼文，請直接貼上送出！'
+        : '已複製留言並開啟 Threads 原貼文！直接 Ctrl+V 貼上送出即可（Meta API 未通過官方搜尋審核前，不允許自動留言至他人貼文）。',
     };
   }
 
