@@ -18,8 +18,14 @@ const {
   REPLY_STYLE_LABELS,
   evaluateAiSmell,
   generateTaiwaneseThreadsReply,
+  resolveThreadsAuth,
+  verifyThreadsToken,
+  exchangeThreadsShortToLongToken,
+  exchangeThreadsCodeForLongLivedToken,
+  refreshThreadsLongLivedToken,
   patrolThreads,
   publishThreadsReply,
+  publishThreadsNewPost,
   analyzeEngineeringTask,
   createGitHubIssueForTask,
   getIntegrationsStatus,
@@ -389,6 +395,145 @@ app.post('/api/webhooks/inbound-email', async (req, res) => {
     console.error('[Webhook inbound-email]', err);
     res.status(500).json({ error: err.message });
   }
+});
+
+// ==================== META THREADS OAUTH & REQUIRED CALLBACKS ====================
+function getRequestOrigin(req) {
+  const proto = (req.header('x-forwarded-proto') || req.protocol || 'https').split(',')[0].trim();
+  const host = req.header('x-forwarded-host') || req.get('host');
+  return `${proto}://${host}`;
+}
+
+function createThreadsOAuthState() {
+  const payload = Buffer.from(
+    JSON.stringify({ purpose: 'threads_oauth', exp: Date.now() + 20 * 60000 })
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyThreadsOAuthState(stateStr) {
+  if (!stateStr || !String(stateStr).includes('.')) return false;
+  const [payload, sig] = String(stateStr).split('.');
+  const expected = crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
+  if (sig !== expected) return false;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return data.purpose === 'threads_oauth' && data.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function sanitizeAgentForClient(cfg) {
+  if (!cfg || !cfg.persona_config?.threads_auth) return cfg;
+  const { access_token, app_secret, ...safeAuth } = cfg.persona_config.threads_auth;
+  return {
+    ...cfg,
+    persona_config: {
+      ...cfg.persona_config,
+      threads_auth: {
+        ...safeAuth,
+        connected: Boolean(access_token),
+        has_app_secret: Boolean(app_secret),
+      },
+    },
+  };
+}
+
+app.get('/api/oauth/threads/callback', async (req, res) => {
+  const renderPage = (title, msg, ok) => `<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title>
+<style>body{font-family:'Noto Sans TC',sans-serif;background:#f7f8fa;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;padding:20px;}
+.card{max-width:460px;background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:28px;box-shadow:0 8px 24px rgba(15,23,42,.08);}
+h2{margin:0 0 10px;font-size:18px;color:${ok ? '#0f766e' : '#b91c1c'};}p{color:#475569;font-size:14px;line-height:1.65;}
+a{display:inline-block;margin-top:14px;background:#0f766e;color:#fff;text-decoration:none;padding:9px 16px;border-radius:8px;font-size:13.5px;font-weight:600;}</style>
+</head><body><div class="card"><h2>${title}</h2><p>${msg}</p><a href="/?tab=agents&subtab=threads">返回 AI 營運管理系統</a></div>
+${ok ? '<script>setTimeout(()=>{window.location.href="/?tab=agents&subtab=threads";},2200);</script>' : ''}
+</body></html>`;
+
+  try {
+    if (req.query.error) {
+      return res
+        .status(400)
+        .send(renderPage('Threads 授權未完成', `Meta 回傳：${String(req.query.error_description || req.query.error)}`, false));
+    }
+    const code = String(req.query.code || '').trim();
+    const stateStr = String(req.query.state || '').trim();
+    if (!code) {
+      return res.status(400).send(renderPage('缺少授權碼 (code)', '請從營運管理系統內點「前往 Threads 授權登入」重新啟動授權流程。', false));
+    }
+    if (stateStr && !verifyThreadsOAuthState(stateStr)) {
+      return res.status(400).send(renderPage('授權驗證逾時', 'OAuth state 已過期或無效，請返回後台重新點一次「前往 Threads 授權登入」。', false));
+    }
+
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const auth = resolveThreadsAuth(marketingCfg);
+    if (!auth.app_id || !auth.app_secret) {
+      return res.status(400).send(renderPage('尚未設定 App ID / Secret', '請先於後台「綁定 Threads 帳號」填入 Threads App ID 與 App Secret 並儲存。', false));
+    }
+
+    const redirectUri = `${getRequestOrigin(req)}/api/oauth/threads/callback`;
+    const result = await exchangeThreadsCodeForLongLivedToken({
+      code,
+      redirectUri,
+      appId: auth.app_id,
+      appSecret: auth.app_secret,
+    });
+
+    const nextAuth = {
+      ...(marketingCfg.persona_config?.threads_auth || {}),
+      app_id: auth.app_id,
+      app_secret: auth.app_secret,
+      access_token: result.access_token,
+      user_id: result.user_id,
+      username: result.username,
+      name: result.name,
+      profile_pic: result.profile_pic,
+      expires_at: result.expires_at,
+      connected_at: new Date().toISOString(),
+    };
+
+    await store.updateAgentConfig('marketing', {
+      persona_config: {
+        ...(marketingCfg.persona_config || {}),
+        threads_auth: nextAuth,
+      },
+    });
+
+    await store.addAuditLog({
+      actor_type: 'admin',
+      actor_name: 'Threads OAuth',
+      action: 'integration.threads.connect',
+      target: `@${result.username || result.user_id}`,
+      summary: `已透過 OAuth 成功綁定 Threads 帳號 @${result.username || result.user_id}（60 天長效 Token）`,
+      payload: { user_id: result.user_id, username: result.username, expires_at: result.expires_at },
+    });
+
+    return res.send(
+      renderPage(
+        '🎉 Threads 帳號綁定成功！',
+        `已成功連線 <strong>@${result.username || result.user_id}</strong> 並自動換取 60 天長效 Token，2 秒後將自動返回後台…`,
+        true
+      )
+    );
+  } catch (err) {
+    console.error('[Threads OAuth Callback]', err);
+    return res.status(500).send(renderPage('Threads 綁定發生錯誤', err.message, false));
+  }
+});
+
+app.all('/api/oauth/threads/uninstall', (req, res) => {
+  res.json({ ok: true, status: 'uninstalled' });
+});
+
+app.all('/api/oauth/threads/delete', (req, res) => {
+  const code = `sc-del-${Date.now().toString(36)}`;
+  res.json({
+    url: `${getRequestOrigin(req)}/api/v1/health`,
+    confirmation_code: code,
+  });
 });
 
 // Protected API v1 routes
@@ -871,6 +1016,7 @@ app.get('/api/v1/agents', async (req, res) => {
 
     const openTickets = threads.filter((t) => t.status === 'OPEN' || t.status === 'PENDING').length;
 
+    const marketingCfg = configs.find((c) => c.agent_key === 'marketing') || null;
     const agents = configs.map((cfg) => {
       const myTasks = tasks.filter((t) => t.agent_key === cfg.agent_key);
       const metrics = {
@@ -886,12 +1032,12 @@ app.get('/api/v1/agents', async (req, res) => {
       if (cfg.agent_key === 'support') {
         metrics.open_tickets = openTickets;
       }
-      return { ...cfg, metrics };
+      return { ...sanitizeAgentForClient(cfg), metrics };
     });
 
     res.json({
       agents,
-      integrations: getIntegrationsStatus(),
+      integrations: getIntegrationsStatus(marketingCfg),
       reply_styles: REPLY_STYLE_LABELS,
     });
   } catch (err) {
@@ -901,7 +1047,11 @@ app.get('/api/v1/agents', async (req, res) => {
 
 app.patch('/api/v1/agents/:agentKey', async (req, res) => {
   try {
-    const updated = await store.updateAgentConfig(req.params.agentKey, req.body || {});
+    const body = { ...(req.body || {}) };
+    if (body.persona_config && body.persona_config.threads_auth) {
+      delete body.persona_config.threads_auth;
+    }
+    const updated = await store.updateAgentConfig(req.params.agentKey, body);
     await store.addAuditLog({
       actor_type: req.actor.type,
       actor_name: req.actor.name,
@@ -910,7 +1060,7 @@ app.patch('/api/v1/agents/:agentKey', async (req, res) => {
       summary: `更新「${updated.display_name}」設定（${updated.enabled ? '啟用' : '暫停'} / 模式：${updated.autonomy_mode}）`,
       payload: { enabled: updated.enabled, autonomy_mode: updated.autonomy_mode },
     });
-    res.json({ agent: updated });
+    res.json({ agent: sanitizeAgentForClient(updated) });
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
@@ -966,12 +1116,15 @@ app.post('/api/v1/agents/marketing/test-tone', async (req, res) => {
 // Marketing Agent: Threads Patrol & Leads Queue
 app.get('/api/v1/agents/marketing/leads', async (req, res) => {
   try {
-    const leads = await store.listMarketingLeads({
-      status: req.query.status || '',
-      q: req.query.q || '',
-      limit: Number(req.query.limit || 100),
-    });
-    res.json({ leads, integrations: getIntegrationsStatus() });
+    const [leads, marketingCfg] = await Promise.all([
+      store.listMarketingLeads({
+        status: req.query.status || '',
+        q: req.query.q || '',
+        limit: Number(req.query.limit || 100),
+      }),
+      store.getAgentConfig('marketing'),
+    ]);
+    res.json({ leads, integrations: getIntegrationsStatus(marketingCfg) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1167,12 +1320,13 @@ app.post('/api/v1/agents/marketing/leads/:id/publish', async (req, res) => {
     const replyText = String(req.body?.draft_reply || lead.draft_reply || '').trim();
     if (!replyText) return res.status(400).json({ error: '回覆內容不可為空' });
 
+    const marketingCfg = await store.getAgentConfig('marketing');
     const pubRes = await publishThreadsReply({
       externalPostId: lead.external_post_id,
       replyText,
+      agentConfig: marketingCfg,
     });
 
-    const marketingCfg = await store.getAgentConfig('marketing');
     const smell = evaluateAiSmell(replyText, marketingCfg?.persona_config?.banned_ai_phrases);
 
     const updated = await store.updateMarketingLead(lead.id, {
@@ -1196,6 +1350,201 @@ app.post('/api/v1/agents/marketing/leads/:id/publish', async (req, res) => {
     res.json({ lead: updated, publish: pubRes });
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== THREADS ACCOUNT CONNECTION & PUBLISHING API ====================
+app.get('/api/v1/integrations/threads', async (req, res) => {
+  try {
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const origin = getRequestOrigin(req);
+    res.json({
+      ...getIntegrationsStatus(marketingCfg),
+      callbacks: {
+        redirect_uri: `${origin}/api/oauth/threads/callback`,
+        uninstall_uri: `${origin}/api/oauth/threads/uninstall`,
+        delete_uri: `${origin}/api/oauth/threads/delete`,
+      },
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/integrations/threads/config', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const currentAuth = marketingCfg?.persona_config?.threads_auth || {};
+
+    const appId = body.app_id !== undefined ? String(body.app_id).trim() : currentAuth.app_id || '';
+    const appSecret =
+      body.app_secret && String(body.app_secret).trim()
+        ? String(body.app_secret).trim()
+        : currentAuth.app_secret || '';
+    let accessToken =
+      body.access_token && String(body.access_token).trim()
+        ? String(body.access_token).trim().replace(/^Bearer\s+/i, '')
+        : currentAuth.access_token || '';
+
+    const nextAuth = {
+      ...currentAuth,
+      app_id: appId,
+      app_secret: appSecret,
+    };
+
+    let verifiedProfile = null;
+    let upgradedLongLived = false;
+
+    if (body.access_token && accessToken) {
+      // If App Secret is available, try upgrading short-lived token to 60-day long-lived token
+      if (appSecret) {
+        try {
+          const longRes = await exchangeThreadsShortToLongToken({
+            shortToken: accessToken,
+            appSecret,
+          });
+          accessToken = longRes.access_token;
+          nextAuth.expires_at = longRes.expires_at;
+          upgradedLongLived = true;
+        } catch {
+          // Already a long-lived token or exchange not needed — proceed to verify directly
+        }
+      }
+      verifiedProfile = await verifyThreadsToken(accessToken);
+      nextAuth.access_token = accessToken;
+      nextAuth.user_id = verifiedProfile.user_id;
+      nextAuth.username = verifiedProfile.username;
+      nextAuth.name = verifiedProfile.name;
+      nextAuth.profile_pic = verifiedProfile.profile_pic;
+      nextAuth.connected_at = new Date().toISOString();
+      if (!nextAuth.expires_at) {
+        nextAuth.expires_at = new Date(Date.now() + 60 * 86400000).toISOString();
+      }
+    }
+
+    const updatedCfg = await store.updateAgentConfig('marketing', {
+      persona_config: {
+        ...(marketingCfg?.persona_config || {}),
+        threads_auth: nextAuth,
+      },
+    });
+
+    await store.addAuditLog({
+      actor_type: req.actor.type,
+      actor_name: req.actor.name,
+      action: 'integration.threads.config',
+      target: verifiedProfile ? `@${verifiedProfile.username || verifiedProfile.user_id}` : 'threads_app',
+      summary: verifiedProfile
+        ? `已驗證並綁定 Threads 帳號 @${verifiedProfile.username || verifiedProfile.user_id}`
+        : '已儲存 Threads App ID / Secret 設定',
+      payload: { connected: Boolean(nextAuth.access_token), upgraded_long_lived: upgradedLongLived },
+    });
+
+    res.json({
+      integrations: getIntegrationsStatus(updatedCfg),
+      verified_profile: verifiedProfile,
+      upgraded_long_lived: upgradedLongLived,
+    });
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/integrations/threads/oauth-url', async (req, res) => {
+  try {
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const auth = resolveThreadsAuth(marketingCfg);
+    const appId = String(req.body?.app_id || auth.app_id || '').trim();
+    if (!appId) {
+      return res.status(400).json({ error: '請先填入 Threads App ID 並儲存設定' });
+    }
+    const redirectUri = `${getRequestOrigin(req)}/api/oauth/threads/callback`;
+    const scopes =
+      req.body?.scopes ||
+      'threads_basic,threads_content_publish,threads_manage_replies,threads_read_replies,threads_keyword_search';
+    const stateStr = createThreadsOAuthState();
+
+    const params = new URLSearchParams({
+      client_id: appId,
+      redirect_uri: redirectUri,
+      scope: scopes,
+      response_type: 'code',
+      state: stateStr,
+    });
+    const oauthUrl = `https://threads.net/oauth/authorize?${params.toString()}`;
+    res.json({ oauth_url: oauthUrl, redirect_uri: redirectUri });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/integrations/threads/refresh', async (req, res) => {
+  try {
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const auth = resolveThreadsAuth(marketingCfg);
+    if (!auth.connected) {
+      return res.status(400).json({ error: '尚未綁定 Threads 帳號' });
+    }
+    const refreshed = await refreshThreadsLongLivedToken(auth.access_token);
+    const nextAuth = {
+      ...(marketingCfg?.persona_config?.threads_auth || {}),
+      access_token: refreshed.access_token,
+      expires_at: refreshed.expires_at,
+      refreshed_at: new Date().toISOString(),
+    };
+    const updatedCfg = await store.updateAgentConfig('marketing', {
+      persona_config: {
+        ...(marketingCfg?.persona_config || {}),
+        threads_auth: nextAuth,
+      },
+    });
+    res.json({
+      integrations: getIntegrationsStatus(updatedCfg),
+      expires_at: refreshed.expires_at,
+      message: '已成功將 Threads Token 延長 60 天！',
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/integrations/threads/disconnect', async (req, res) => {
+  try {
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const cur = marketingCfg?.persona_config?.threads_auth || {};
+    const updatedCfg = await store.updateAgentConfig('marketing', {
+      persona_config: {
+        ...(marketingCfg?.persona_config || {}),
+        threads_auth: { app_id: cur.app_id || '', app_secret: cur.app_secret || '' },
+      },
+    });
+    res.json({ integrations: getIntegrationsStatus(updatedCfg) });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/integrations/threads/post', async (req, res) => {
+  try {
+    const text = String(req.body?.text || '').trim();
+    if (!text) return res.status(400).json({ error: '請輸入要發布到 Threads 的貼文內容' });
+
+    const marketingCfg = await store.getAgentConfig('marketing');
+    const result = await publishThreadsNewPost({ text, agentConfig: marketingCfg });
+
+    await store.addAuditLog({
+      actor_type: req.actor.type,
+      actor_name: req.actor.name,
+      action: 'marketing.threads.post',
+      target: `@${result.username || 'threads'}`,
+      summary: `已直接發布新貼文至 Threads：${text.slice(0, 48)}`,
+      payload: { published_post_id: result.published_post_id },
+    });
+
+    res.status(201).json(result);
+  } catch (err) {
+    res.status(err.status || 400).json({ error: err.message });
   }
 });
 

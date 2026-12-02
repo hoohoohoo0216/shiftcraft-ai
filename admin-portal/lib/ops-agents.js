@@ -466,8 +466,127 @@ const SIMULATED_THREADS_POSTS = [
   },
 ];
 
-async function searchThreadsLiveApi({ keywords, limit = 5 }) {
-  const token = process.env.THREADS_ACCESS_TOKEN;
+function resolveThreadsAuth(agentConfig) {
+  const saved = agentConfig?.persona_config?.threads_auth || {};
+  const accessToken = saved.access_token || process.env.THREADS_ACCESS_TOKEN || '';
+  const userId = saved.user_id || process.env.THREADS_USER_ID || 'me';
+  const appId = saved.app_id || process.env.THREADS_APP_ID || '';
+  const appSecret = saved.app_secret || process.env.THREADS_APP_SECRET || '';
+  return {
+    connected: Boolean(accessToken),
+    source: saved.access_token ? 'database' : process.env.THREADS_ACCESS_TOKEN ? 'env' : 'none',
+    access_token: accessToken,
+    user_id: userId,
+    username: saved.username || '',
+    name: saved.name || '',
+    profile_pic: saved.profile_pic || '',
+    expires_at: saved.expires_at || null,
+    app_id: appId,
+    has_app_secret: Boolean(appSecret),
+    app_secret: appSecret,
+  };
+}
+
+async function verifyThreadsToken(accessToken) {
+  const url = `https://graph.threads.net/v1.0/me?fields=id,username,name,threads_profile_picture_url&access_token=${encodeURIComponent(
+    accessToken
+  )}`;
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`Threads Token 驗證失敗 (${resp.status}): ${errText.slice(0, 220)}`);
+  }
+  const data = await resp.json();
+  if (!data?.id) throw new Error('Threads API 未回傳帳號 ID，請確認 Token 權限包含 threads_basic');
+  return {
+    user_id: String(data.id),
+    username: data.username || '',
+    name: data.name || data.username || '',
+    profile_pic: data.threads_profile_picture_url || '',
+  };
+}
+
+async function exchangeThreadsShortToLongToken({ shortToken, appSecret }) {
+  const url = `https://graph.threads.net/access_token?grant_type=th_exchange_token&client_secret=${encodeURIComponent(
+    appSecret
+  )}&access_token=${encodeURIComponent(shortToken)}`;
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`換取 60 天長效 Token 失敗 (${resp.status}): ${errText.slice(0, 220)}`);
+  }
+  const data = await resp.json();
+  if (!data?.access_token) throw new Error('Threads 未回傳長效 access_token');
+  const expiresIn = Number(data.expires_in || 5184000);
+  return {
+    access_token: data.access_token,
+    expires_in: expiresIn,
+    expires_at: new Date(Date.now() + expiresIn * 1000).toISOString(),
+  };
+}
+
+async function exchangeThreadsCodeForLongLivedToken({ code, redirectUri, appId, appSecret }) {
+  const cleanCode = String(code || '').replace(/#_$/, '').trim();
+  const tokenResp = await fetch('https://graph.threads.net/oauth/access_token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: appId,
+      client_secret: appSecret,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri,
+      code: cleanCode,
+    }),
+  });
+  if (!tokenResp.ok) {
+    const errText = await tokenResp.text().catch(() => '');
+    throw new Error(`Threads OAuth 換取 Token 失敗 (${tokenResp.status}): ${errText.slice(0, 220)}`);
+  }
+  const shortData = await tokenResp.json();
+  if (!shortData?.access_token) throw new Error('Threads OAuth 未回傳短期 Token');
+
+  let finalToken = shortData.access_token;
+  let expiresAt = new Date(Date.now() + 3600 * 1000).toISOString();
+  try {
+    const longData = await exchangeThreadsShortToLongToken({
+      shortToken: shortData.access_token,
+      appSecret,
+    });
+    finalToken = longData.access_token;
+    expiresAt = longData.expires_at;
+  } catch (err) {
+    console.warn('[Threads OAuth] Long-lived exchange skipped:', err.message);
+  }
+
+  const profile = await verifyThreadsToken(finalToken);
+  return {
+    access_token: finalToken,
+    expires_at: expiresAt,
+    ...profile,
+  };
+}
+
+async function refreshThreadsLongLivedToken(accessToken) {
+  const url = `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(
+    accessToken
+  )}`;
+  const resp = await fetch(url);
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`延長 Threads Token 失敗 (${resp.status}): ${errText.slice(0, 220)}`);
+  }
+  const data = await resp.json();
+  if (!data?.access_token) throw new Error('Threads 未回傳新 Token（注意：新申請的 Token 需滿 24 小時才可續期）');
+  const expiresIn = Number(data.expires_in || 5184000);
+  return {
+    access_token: data.access_token,
+    expires_in: expiresIn,
+    expires_at: new Date(Date.now() + expiresIn * 1000).toISOString(),
+  };
+}
+
+async function searchThreadsLiveApi({ keywords, limit = 5, accessToken }) {
+  const token = accessToken || process.env.THREADS_ACCESS_TOKEN;
   if (!token) return null;
 
   const pickedKeywords = (keywords || []).slice(0, 3);
@@ -511,6 +630,7 @@ async function patrolThreads({
   existingExternalIds = new Set(),
 }) {
   const persona = agentConfig?.persona_config || {};
+  const threadsAuth = resolveThreadsAuth(agentConfig);
   const activeKeywords = (keywords && keywords.length ? keywords : persona.keywords) || [
     '餐飲排班',
     '算薪水',
@@ -521,12 +641,19 @@ async function patrolThreads({
   let sourceMode = 'SIMULATION';
   let apiError = null;
 
-  if (process.env.THREADS_ACCESS_TOKEN) {
+  if (threadsAuth.connected) {
     try {
-      const livePosts = await searchThreadsLiveApi({ keywords: activeKeywords, limit: limit + 2 });
-      if (Array.isArray(livePosts)) {
+      const livePosts = await searchThreadsLiveApi({
+        keywords: activeKeywords,
+        limit: limit + 2,
+        accessToken: threadsAuth.access_token,
+      });
+      if (Array.isArray(livePosts) && livePosts.length > 0) {
         rawPosts = livePosts;
         sourceMode = 'THREADS_LIVE_API';
+      } else if (Array.isArray(livePosts)) {
+        apiError =
+          'Threads API 已連線，但 keyword_search 回傳 0 筆（注意：Meta 在 threads_keyword_search 通過 App Review 前僅會搜尋自己帳號的貼文，建議先用「手動貼入貼文」搭配 API 發布）。';
       }
     } catch (err) {
       apiError = err.message;
@@ -576,17 +703,20 @@ async function patrolThreads({
   };
 }
 
-async function publishThreadsReply({ externalPostId, replyText }) {
-  const token = process.env.THREADS_ACCESS_TOKEN;
-  const userId = process.env.THREADS_USER_ID || 'me';
-  if (!token || !externalPostId || String(externalPostId).startsWith('th-sim-')) {
+async function publishThreadsReply({ externalPostId, replyText, agentConfig = null }) {
+  const auth = resolveThreadsAuth(agentConfig);
+  const token = auth.access_token;
+  const userId = auth.user_id || 'me';
+  const isNumericThreadsId = /^\d+$/.test(String(externalPostId || '').trim());
+
+  if (!token || !externalPostId || !isNumericThreadsId) {
     return {
       live_published: false,
-      mode: token ? 'SIMULATED_POST' : 'MANUAL_COPY',
+      mode: !token ? 'MANUAL_COPY' : 'MANUAL_COPY_NON_API_ID',
       published_reply_id: '',
-      message: token
-        ? '此為模擬示範貼文，已標記為已發布（真實貼文將直接透過 Threads API 發出）。'
-        : '尚未設定 THREADS_ACCESS_TOKEN，已將回覆標記完成，請直接複製並貼到 Threads 該篇貼文下方！',
+      message: !token
+        ? '尚未綁定 Threads 帳號，已自動複製留言並標記完成，請貼到 Threads 原貼文下方！'
+        : '此貼文為模擬示範或手動貼入（無 Threads 數字貼文 ID），已自動複製留言，請點「開啟原貼文」貼上回覆！',
     };
   }
 
@@ -597,13 +727,13 @@ async function publishThreadsReply({ externalPostId, replyText }) {
     body: new URLSearchParams({
       media_type: 'TEXT',
       text: replyText,
-      reply_to_id: externalPostId,
+      reply_to_id: String(externalPostId).trim(),
       access_token: token,
     }),
   });
   if (!createResp.ok) {
     const errText = await createResp.text().catch(() => '');
-    throw new Error(`Threads 建立回覆失敗 (${createResp.status}): ${errText.slice(0, 200)}`);
+    throw new Error(`Threads 建立回覆失敗 (${createResp.status}): ${errText.slice(0, 220)}`);
   }
   const created = await createResp.json();
   if (!created?.id) throw new Error('Threads API 未回傳 creation_id');
@@ -622,14 +752,62 @@ async function publishThreadsReply({ externalPostId, replyText }) {
   );
   if (!pubResp.ok) {
     const errText = await pubResp.text().catch(() => '');
-    throw new Error(`Threads 發布回覆失敗 (${pubResp.status}): ${errText.slice(0, 200)}`);
+    throw new Error(`Threads 發布回覆失敗 (${pubResp.status}): ${errText.slice(0, 220)}`);
   }
   const pubData = await pubResp.json();
   return {
     live_published: true,
     mode: 'THREADS_LIVE_API',
     published_reply_id: String(pubData.id || created.id),
-    message: '已透過 Meta Threads API 成功發布留言！',
+    message: `已透過 @${auth.username || 'Threads'} API 成功發布留言！`,
+  };
+}
+
+async function publishThreadsNewPost({ text, agentConfig = null }) {
+  const auth = resolveThreadsAuth(agentConfig);
+  if (!auth.connected) {
+    throw Object.assign(new Error('請先點「綁定 Threads 帳號」完成連線，才能直接發布新貼文！'), { status: 400 });
+  }
+  const cleanText = String(text || '').trim();
+  if (!cleanText) throw Object.assign(new Error('請輸入貼文內容'), { status: 400 });
+
+  const userId = auth.user_id || 'me';
+  const createResp = await fetch(`https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      media_type: 'TEXT',
+      text: cleanText,
+      access_token: auth.access_token,
+    }),
+  });
+  if (!createResp.ok) {
+    const errText = await createResp.text().catch(() => '');
+    throw new Error(`建立 Threads 貼文失敗 (${createResp.status}): ${errText.slice(0, 220)}`);
+  }
+  const created = await createResp.json();
+  if (!created?.id) throw new Error('Threads API 未回傳 creation_id');
+
+  const pubResp = await fetch(
+    `https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads_publish`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        creation_id: created.id,
+        access_token: auth.access_token,
+      }),
+    }
+  );
+  if (!pubResp.ok) {
+    const errText = await pubResp.text().catch(() => '');
+    throw new Error(`發布 Threads 貼文失敗 (${pubResp.status}): ${errText.slice(0, 220)}`);
+  }
+  const pubData = await pubResp.json();
+  return {
+    published_post_id: String(pubData.id || created.id),
+    username: auth.username,
+    message: `已成功發布新貼文至 Threads（@${auth.username || userId}）！`,
   };
 }
 
@@ -880,10 +1058,21 @@ ${(out.verification_checklist || []).map((c) => `- [ ] ${c}`).join('\n') || '- [
   };
 }
 
-function getIntegrationsStatus() {
+function getIntegrationsStatus(marketingAgentConfig = null) {
+  const th = resolveThreadsAuth(marketingAgentConfig);
   return {
     gemini_connected: Boolean(process.env.GEMINI_API_KEY),
-    threads_connected: Boolean(process.env.THREADS_ACCESS_TOKEN),
+    threads_connected: th.connected,
+    threads_source: th.source,
+    threads_username: th.username || '',
+    threads_name: th.name || '',
+    threads_user_id: th.connected ? th.user_id : '',
+    threads_expires_at: th.expires_at || null,
+    threads_app_id: th.app_id || '',
+    threads_has_app_secret: th.has_app_secret,
+    threads_token_hint: th.access_token
+      ? `${th.access_token.slice(0, 8)}••••••${th.access_token.slice(-4)}`
+      : '',
     github_connected: Boolean(process.env.GITHUB_TOKEN),
     github_repo: process.env.GITHUB_REPO || 'hoohoohoo0216/shiftcraft-ai',
   };
@@ -1018,8 +1207,14 @@ module.exports = {
   analyzeThreadsPostPainPoint,
   evaluateAiSmell,
   generateTaiwaneseThreadsReply,
+  resolveThreadsAuth,
+  verifyThreadsToken,
+  exchangeThreadsShortToLongToken,
+  exchangeThreadsCodeForLongLivedToken,
+  refreshThreadsLongLivedToken,
   patrolThreads,
   publishThreadsReply,
+  publishThreadsNewPost,
   analyzeEngineeringTask,
   createGitHubIssueForTask,
   getIntegrationsStatus,

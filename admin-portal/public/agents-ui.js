@@ -585,20 +585,32 @@ function renderThreadsSubtab(el) {
 
   el.innerHTML = `
     <div class="status-banner">
-      <div>
-        <strong>🧵 Threads 海巡連線狀態：</strong>
-        ${
-          integ.threads_connected
-            ? `<span class="badge badge-ok">Meta Threads API 已連線（支援自動搜尋與發布）</span>`
-            : `<span class="badge badge-warn">模擬海巡 & 手動貼文模式</span> <span class="cell-sub">設定 <code>THREADS_ACCESS_TOKEN</code> 即升級全自動搜尋／發布；現在也可直接貼上真實 Threads 貼文讓 Agent 幫你寫最道地的台灣回覆！</span>`
-        }
-        ${
-          integ.gemini_connected
-            ? `<span class="badge badge-ok" style="margin-left:6px;">Gemini AI 已啟用</span>`
-            : `<span class="badge badge-neutral" style="margin-left:6px;">內建台灣口吻範本引擎</span>`
-        }
+      <div style="display:flex;flex-direction:column;gap:4px;">
+        <div>
+          <strong>🧵 Threads 帳號連線狀態：</strong>
+          ${
+            integ.threads_connected
+              ? `<span class="badge badge-ok">已綁定 @${esc(integ.threads_username || integ.threads_user_id || 'Threads')}</span>
+                 ${integ.threads_expires_at ? `<span class="cell-sub" style="margin-left:6px;">Token 到期日：${fmtDate(integ.threads_expires_at)}</span>` : ''}`
+              : `<span class="badge badge-warn">尚未綁定 Threads 帳號</span>
+                 <span class="cell-sub" style="margin-left:6px;">免動 Cloud Run 環境變數，直接點右側「🔗 綁定 Threads 帳號」即可完成連線！</span>`
+          }
+          ${
+            integ.gemini_connected
+              ? `<span class="badge badge-ok" style="margin-left:6px;">Gemini AI 已啟用</span>`
+              : `<span class="badge badge-neutral" style="margin-left:6px;">內建台灣口吻範本引擎</span>`
+          }
+        </div>
       </div>
       <div class="toolbar-group">
+        <button class="btn btn-sm ${integ.threads_connected ? '' : 'btn-primary'}" id="btn-connect-threads">
+          ${integ.threads_connected ? '⚙️ 管理 Threads 連線' : '🔗 綁定 Threads 帳號'}
+        </button>
+        ${
+          integ.threads_connected
+            ? `<button class="btn btn-sm" id="btn-new-threads-post">✍️ 發布 Threads 新貼文</button>`
+            : ''
+        }
         <button class="btn btn-sm" id="btn-ingest-post">➕ 貼入 Threads 貼文分析</button>
         <button class="btn btn-sm btn-primary" id="btn-run-patrol-now">🔍 立即執行海巡掃描</button>
       </div>
@@ -627,6 +639,9 @@ function renderThreadsSubtab(el) {
     </div>
   `;
 
+  document.getElementById('btn-connect-threads').onclick = () => openThreadsConnectModal();
+  const postBtn = document.getElementById('btn-new-threads-post');
+  if (postBtn) postBtn.onclick = () => openThreadsPublishPostModal();
   document.getElementById('btn-run-patrol-now').onclick = () => triggerThreadsPatrol();
   document.getElementById('btn-ingest-post').onclick = () => openIngestThreadsModal();
 
@@ -1606,3 +1621,238 @@ function openAddExampleModal(agentKey) {
     }
   };
 }
+
+async function openThreadsConnectModal() {
+  let info;
+  try {
+    info = await api('/api/v1/integrations/threads');
+  } catch (err) {
+    showToast(err.message);
+    return;
+  }
+
+  const cb = info.callbacks || {};
+  openModal(
+    '🧵 綁定 Threads 帳號與 Meta API 連線',
+    `<div style="display:flex;flex-direction:column;gap:16px;">
+      ${
+        info.threads_connected
+          ? `<div class="smell-banner clean" style="margin:0;">
+              <strong>✅ 目前已連線 Threads 帳號：@${esc(info.threads_username || info.threads_user_id)}</strong><br/>
+              <span style="font-size:12px;">User ID: <span class="mono">${esc(info.threads_user_id)}</span> · Token: <span class="mono">${esc(info.threads_token_hint)}</span> · 到期日：${fmtDate(info.threads_expires_at)}</span>
+              <div class="toolbar-group" style="margin-top:8px;">
+                <button type="button" class="btn btn-sm" id="btn-th-refresh">🔄 延長 Token 60 天</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="btn-th-disconnect" style="color:var(--danger-text);">解除綁定</button>
+              </div>
+            </div>`
+          : `<div class="smell-banner" style="margin:0;background:var(--info-bg);color:var(--info-text);border-color:#bfdbfe;">
+              <strong>尚未綁定 Threads 帳號</strong>：只要先去 <a href="https://www.threads.net" target="_blank" rel="noopener">threads.net</a> 註冊一個公開帳號，再到 <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">Meta for Developers</a> 建立「存取 Threads API」應用程式，任選下方「方法一」或「方法二」即可完成連線（完全不用改 Cloud Run 設定！）。
+            </div>`
+      }
+
+      <div class="template-card" style="margin:0;">
+        <div style="font-weight:700;margin-bottom:6px;">⚡ 方法一（最快！30 秒）：直接貼上 Meta User Token Generator 產出的 Token</div>
+        <div class="cell-sub" style="margin-bottom:8px;">在 Meta 開發者後台 → 使用案例 → Threads API → <strong>設定 → User Token Generator</strong> 點「產生權杖」，複製貼到下方按驗證即可立刻連線並發文！</div>
+        <div class="form-field" style="margin-bottom:8px;">
+          <label class="form-label">Threads Access Token（以 TH 開頭）</label>
+          <input id="th-direct-token" class="input mono" placeholder="THAA..." />
+        </div>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-th-save-token">✅ 驗證並綁定此 Token</button>
+      </div>
+
+      <div class="template-card" style="margin:0;">
+        <div style="font-weight:700;margin-bottom:6px;">🔗 方法二（完整 OAuth 自動換 60 天長效 Token）</div>
+        <div class="cell-sub" style="margin-bottom:10px;">
+          請先把下面 3 個網址複製貼到 Meta App 的「Threads API → 設定」對應欄位並按儲存，再填入 App ID 與 App Secret：
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:12px;">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="cell-sub" style="width:110px;flex-shrink:0;">重新導向 URI</span>
+            <input class="input mono" readonly value="${esc(cb.redirect_uri || '')}" style="font-size:11.5px;padding:5px 8px;" />
+            <button type="button" class="btn btn-sm" data-copy-txt="${esc(cb.redirect_uri || '')}">複製</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="cell-sub" style="width:110px;flex-shrink:0;">解除安裝回呼</span>
+            <input class="input mono" readonly value="${esc(cb.uninstall_uri || '')}" style="font-size:11.5px;padding:5px 8px;" />
+            <button type="button" class="btn btn-sm" data-copy-txt="${esc(cb.uninstall_uri || '')}">複製</button>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="cell-sub" style="width:110px;flex-shrink:0;">刪除資料回呼</span>
+            <input class="input mono" readonly value="${esc(cb.delete_uri || '')}" style="font-size:11.5px;padding:5px 8px;" />
+            <button type="button" class="btn btn-sm" data-copy-txt="${esc(cb.delete_uri || '')}">複製</button>
+          </div>
+        </div>
+
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="form-field">
+            <label class="form-label">Threads App ID</label>
+            <input id="th-app-id" class="input mono" value="${esc(info.threads_app_id || '')}" placeholder="例：123456789012345" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Threads App Secret ${info.threads_has_app_secret ? '（已儲存）' : ''}</label>
+            <input id="th-app-secret" type="password" class="input mono" placeholder="${info.threads_has_app_secret ? '已儲存，若不更換可留空' : '貼上 Threads 應用程式密鑰'}" />
+          </div>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-sm" id="btn-th-save-app">💾 僅儲存 App 設定</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-th-oauth">🔗 儲存並前往 Threads 授權登入 ↗</button>
+        </div>
+      </div>
+    </div>`,
+    `<button class="btn" id="modal-cancel">關閉</button>`
+  );
+
+  document.getElementById('modal-cancel').onclick = closeModal;
+
+  document.querySelectorAll('[data-copy-txt]').forEach((btn) => {
+    btn.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(btn.dataset.copyTxt);
+        showToast('已複製網址！');
+      } catch {
+        showToast('請手動選取複製');
+      }
+    };
+  });
+
+  const btnSaveToken = document.getElementById('btn-th-save-token');
+  btnSaveToken.onclick = async () => {
+    const token = document.getElementById('th-direct-token').value.trim();
+    const appId = document.getElementById('th-app-id').value.trim();
+    const appSecret = document.getElementById('th-app-secret').value.trim();
+    if (!token) return showToast('請先貼入 Threads Access Token');
+    btnSaveToken.disabled = true;
+    btnSaveToken.textContent = '驗證連線中…';
+    try {
+      const res = await api('/api/v1/integrations/threads/config', {
+        method: 'POST',
+        body: JSON.stringify({ access_token: token, app_id: appId || undefined, app_secret: appSecret || undefined }),
+      });
+      closeModal();
+      showToast(`🎉 已成功綁定 Threads 帳號 @${res.verified_profile?.username || res.verified_profile?.user_id}！`);
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+      btnSaveToken.disabled = false;
+      btnSaveToken.textContent = '✅ 驗證並綁定此 Token';
+    }
+  };
+
+  const saveAppOnly = async () => {
+    const appId = document.getElementById('th-app-id').value.trim();
+    const appSecret = document.getElementById('th-app-secret').value.trim();
+    if (!appId) throw new Error('請先填入 Threads App ID');
+    await api('/api/v1/integrations/threads/config', {
+      method: 'POST',
+      body: JSON.stringify({ app_id: appId, app_secret: appSecret || undefined }),
+    });
+    return appId;
+  };
+
+  document.getElementById('btn-th-save-app').onclick = async () => {
+    try {
+      await saveAppOnly();
+      showToast('已儲存 Threads App ID / Secret');
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  document.getElementById('btn-th-oauth').onclick = async () => {
+    try {
+      const appId = await saveAppOnly();
+      const res = await api('/api/v1/integrations/threads/oauth-url', {
+        method: 'POST',
+        body: JSON.stringify({ app_id: appId }),
+      });
+      window.location.href = res.oauth_url;
+    } catch (err) {
+      showToast(err.message);
+    }
+  };
+
+  const refreshBtn = document.getElementById('btn-th-refresh');
+  if (refreshBtn) {
+    refreshBtn.onclick = async () => {
+      refreshBtn.disabled = true;
+      refreshBtn.textContent = '續期中…';
+      try {
+        const res = await api('/api/v1/integrations/threads/refresh', { method: 'POST' });
+        showToast(res.message || '已延長 60 天！');
+        closeModal();
+        await loadAgentsHub('threads');
+      } catch (err) {
+        showToast(err.message);
+        refreshBtn.disabled = false;
+        refreshBtn.textContent = '🔄 延長 Token 60 天';
+      }
+    };
+  }
+
+  const discBtn = document.getElementById('btn-th-disconnect');
+  if (discBtn) {
+    discBtn.onclick = async () => {
+      await api('/api/v1/integrations/threads/disconnect', { method: 'POST' });
+      showToast('已解除 Threads 帳號綁定');
+      closeModal();
+      await loadAgentsHub('threads');
+    };
+  }
+}
+
+function openThreadsPublishPostModal() {
+  const starters = [
+    '開餐飲店最耗神的真的不是做菜，而是每個禮拜天半夜還在調下週班表🫠\n工讀生臨時請假一改整週都要重對有沒有踩到勞基法，有人也是 Excel 排班排到懷疑人生的嗎？',
+    '月底算薪水真的最怕兩種事：\n1. 紙本打卡單有人忘記打下班卡\n2. 1.34 跟 1.67 加班費按計算機對到眼睛花\n台灣餐飲老闆跟店長辛苦了，你們現在都怎麼記考勤啊？',
+    '最近發現蠻多餐飲小店開始改用 LINE 直接打卡＋查班表，員工不用多裝 App，外籍夥伴也能直接切英文介面看班表，省掉超多現場溝通時間👏',
+  ];
+
+  openModal(
+    '✍️ 發布 Threads 新貼文（新帳號養號／建立餐飲專業感）',
+    `<form id="th-new-post-form" class="form-grid">
+      <div class="form-field full">
+        <div class="cell-sub" style="margin-bottom:4px;">快速套用台灣餐飲口吻養號範本（點一下帶入，完全不像廣告）：</div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-sm" data-starter="0">範本 1：週日排班崩潰</button>
+          <button type="button" class="btn btn-sm" data-starter="1">範本 2：月底算薪水共鳴</button>
+          <button type="button" class="btn btn-sm" data-starter="2">範本 3：LINE 打卡分享</button>
+        </div>
+      </div>
+      <div class="form-field full">
+        <label class="form-label">貼文內容（建議 400 字內）*</label>
+        <textarea id="th-post-text" name="text" class="textarea" rows="6" placeholder="寫一篇自然、有共鳴的台灣餐飲現場日常貼文…" required>${esc(starters[0])}</textarea>
+      </div>
+    </form>`,
+    `<button class="btn" id="modal-cancel">取消</button>
+     <button class="btn btn-primary" id="modal-save">🚀 立即發布到 Threads</button>`
+  );
+
+  document.querySelectorAll('[data-starter]').forEach((btn) => {
+    btn.onclick = () => {
+      document.getElementById('th-post-text').value = starters[Number(btn.dataset.starter)] || '';
+    };
+  });
+
+  document.getElementById('modal-cancel').onclick = closeModal;
+  document.getElementById('modal-save').onclick = async () => {
+    const f = document.getElementById('th-new-post-form');
+    if (!f.reportValidity()) return;
+    const text = document.getElementById('th-post-text').value.trim();
+    const saveBtn = document.getElementById('modal-save');
+    saveBtn.disabled = true;
+    saveBtn.textContent = '發布中…';
+    try {
+      const res = await api('/api/v1/integrations/threads/post', {
+        method: 'POST',
+        body: JSON.stringify({ text }),
+      });
+      closeModal();
+      showToast(res.message || '已發布至 Threads！');
+    } catch (err) {
+      showToast(err.message);
+      saveBtn.disabled = false;
+      saveBtn.textContent = '🚀 立即發布到 Threads';
+    }
+  };
+}
+

@@ -137,6 +137,14 @@ async function initApp() {
   try {
     state.status = await api('/api/v1/status');
     renderEnvPill();
+    const qs = new URLSearchParams(window.location.search);
+    const qTab = qs.get('tab');
+    const qSub = qs.get('subtab');
+    if (qTab) state.tab = qTab;
+    if (qSub && typeof agentsUiState !== 'undefined') agentsUiState.subtab = qSub;
+    if (qTab || qSub) {
+      window.history.replaceState({}, '', window.location.pathname);
+    }
     await switchTab(state.tab);
   } catch (err) {
     showToast(err.message);
