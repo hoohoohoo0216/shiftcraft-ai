@@ -46,7 +46,8 @@ const DEFAULT_AGENT_CONFIGS = {
    - AI 智慧排班：自動避開台灣勞基法連班、超時、未滿 11 小時休息間隔
    - LINE 直接打卡：員工不用裝 App、GPS 定位防代打、請假補卡直接簽核，還支援外籍員工英/日文介面
    - 自動算薪水：1.34 / 1.67 加班費自動算、月底一鍵匯出銀行轉帳 CSV（領現也支援）
-   - 價格親民：單店基本版 $690/月、進階多店 $1,290/月，而且有 1 個月免費試用（shiftcraftai.com）。`,
+   - 價格親民：單店基本版 $690/月、進階多店 $1,290/月，而且有 1 個月免費試用，介紹頁網址是 shiftcraftai.com/intro。
+6. 結尾自然附上介紹頁網址「shiftcraftai.com/intro」（不用加「歡迎點擊連結」這種罐頭話，直接口語帶過即可，例如「有興趣可以先看介紹 shiftcraftai.com/intro」或「可以去免費試用1個月看看 shiftcraftai.com/intro」）。`,
     persona_config: {
       keywords: [
         '餐飲排班',
@@ -65,8 +66,8 @@ const DEFAULT_AGENT_CONFIGS = {
       banned_ai_phrases: DEFAULT_BANNED_AI_PHRASES,
       sell_style: 'PEER_SHARE',
       daily_reply_limit: 15,
-      product_pitch_url: 'https://shiftcraftai.com',
-      tone_notes: '自然台灣脆友口吻，先共鳴再順手分享，寧可留白等對方問也不要像業務硬塞網址。',
+      product_pitch_url: 'https://shiftcraftai.com/intro',
+      tone_notes: '自然台灣脆友口吻，先共鳴再順手分享，結尾自然帶上介紹頁 shiftcraftai.com/intro。',
     },
     training_examples: [
       {
@@ -372,6 +373,12 @@ async function generateTaiwaneseThreadsReply({
 禁用詞彙（絕對不能出現）：${bannedPhrases.join('、')}
 ${examplesPrompt ? `\n${examplesPrompt}` : ''}`;
 
+  const rawPitchUrl = String(persona.product_pitch_url || '').trim();
+  const introUrl =
+    !rawPitchUrl || /^https?:\/\/(?:www\.)?shiftcraftai\.com\/?$/i.test(rawPitchUrl)
+      ? 'shiftcraftai.com/intro'
+      : rawPitchUrl.replace(/^https?:\/\//i, '');
+
   const userPrompt = `請針對以下這篇台灣 Threads 貼文，撰寫一則像台灣真人路人／餐飲同行的留言回覆：
 
 發文者：${authorHandle || '餐飲經營者'}
@@ -380,6 +387,7 @@ ${examplesPrompt ? `\n${examplesPrompt}` : ''}`;
 
 偵測到的痛點：${painInfo.detected_pain_point}（建議切入：${painInfo.pitch_angle}）
 指定推銷強度：${REPLY_STYLE_LABELS[style] || style}
+介紹頁連結（請在留言結尾用自然口語順手帶上，不要用「歡迎點擊連結」等罐頭話）：${introUrl}
 ${customHint ? `老闆額外指示：${customHint}` : ''}
 
 請直接輸出「留言內文」本身，不要加引號、不要加「回覆：」前綴、不要解釋。`;
@@ -400,6 +408,16 @@ ${customHint ? `老闆額外指示：${customHint}` : ''}
 
   if (!draftReply) {
     draftReply = buildTaiwaneseFallbackReply({ postText, painInfo, replyStyle: style });
+  }
+
+  // Ensure the intro page link is cleanly included at the end if not already mentioned
+  if (introUrl && !draftReply.toLowerCase().includes(introUrl.toLowerCase())) {
+    if (/shiftcraftai\.com/i.test(draftReply)) {
+      draftReply = draftReply.replace(/https?:\/\/(?:www\.)?shiftcraftai\.com\/?(?!\S)/gi, introUrl);
+      draftReply = draftReply.replace(/\bshiftcraftai\.com\/?(?!\S)/gi, introUrl);
+    } else {
+      draftReply = `${draftReply.replace(/[。！!]+$/, '')} ${introUrl}`;
+    }
   }
 
   const smell = evaluateAiSmell(draftReply, bannedPhrases);
