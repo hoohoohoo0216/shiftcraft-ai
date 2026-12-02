@@ -99,12 +99,20 @@ create table if not exists public.shiftcraft_audit_logs (
 
 create index if not exists idx_sc_audit_created on public.shiftcraft_audit_logs (created_at desc);
 
--- RLS 保護（僅允許透過後端 Service Role Key 存取）
+-- RLS 保護（僅允許透過後端 Service Role Key 存取）並明確授予 service_role 完整權限
 alter table public.shiftcraft_subscription_events enable row level security;
 alter table public.shiftcraft_support_emails enable row level security;
 alter table public.shiftcraft_improvement_reports enable row level security;
 alter table public.shiftcraft_email_templates enable row level security;
 alter table public.shiftcraft_audit_logs enable row level security;
+
+grant usage on schema public to service_role;
+grant all on table public.shiftcraft_accounts to service_role;
+grant all on table public.shiftcraft_subscription_events to service_role;
+grant all on table public.shiftcraft_support_emails to service_role;
+grant all on table public.shiftcraft_improvement_reports to service_role;
+grant all on table public.shiftcraft_email_templates to service_role;
+grant all on table public.shiftcraft_audit_logs to service_role;
 
 -- 預設自動寄信模板（若尚未建立）
 insert into public.shiftcraft_email_templates (template_key, name, subject, body_text, enabled)
