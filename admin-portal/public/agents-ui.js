@@ -584,7 +584,11 @@ function renderThreadsSubtab(el) {
   }
 
   const mktCfg = agentsUiState.agents.find((a) => a.agent_key === 'marketing');
-  const savedKeywords = mktCfg?.persona_config?.keywords || ['餐飲排班', '算薪水', '加班費', '打卡'];
+  const savedKeywords = mktCfg?.persona_config?.keywords || ['餐飲 排班', '算薪水', '加班費', '打卡'];
+  const currentKwText =
+    agentsUiState.patrolKeywordsInput !== undefined
+      ? agentsUiState.patrolKeywordsInput
+      : savedKeywords.slice(0, 4).join(', ');
 
   el.innerHTML = `
     <div class="status-banner">
@@ -630,8 +634,9 @@ function renderThreadsSubtab(el) {
           <button class="btn btn-ghost btn-sm" id="btn-edit-default-kw">✏️ 去設定永久預設關鍵字</button>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="patrol-kw-input" class="input" style="flex:1;min-width:240px;" value="${esc(savedKeywords.slice(0, 4).join(', '))}" placeholder="例：餐飲 排班, 算薪水, 加班費, 早午餐 開店" />
+          <input id="patrol-kw-input" class="input" style="flex:1;min-width:240px;" value="${esc(currentKwText)}" placeholder="例：餐飲 排班, 算薪水, 加班費, 早午餐 開店" />
           <button class="btn btn-primary btn-sm" id="btn-patrol-with-kw">🔍 用這組關鍵字海巡</button>
+          <button class="btn btn-sm" id="btn-save-default-kw" title="將目前輸入框的關鍵字存為永久預設">💾 存為預設</button>
           <button class="btn btn-sm" id="btn-open-threads-search" title="直接用第一個關鍵字開啟 Threads 搜尋頁">🔎 直接去 Threads 搜 ↗</button>
         </div>
       </div>
@@ -663,10 +668,30 @@ function renderThreadsSubtab(el) {
   document.getElementById('btn-connect-threads').onclick = () => openThreadsConnectModal();
   const postBtn = document.getElementById('btn-new-threads-post');
   if (postBtn) postBtn.onclick = () => openThreadsPublishPostModal();
-  document.getElementById('btn-run-patrol-now').onclick = () => triggerThreadsPatrol();
+  document.getElementById('btn-run-patrol-now').onclick = () => {
+    const kwVal = document.getElementById('patrol-kw-input').value.trim();
+    agentsUiState.patrolKeywordsInput = kwVal;
+    triggerThreadsPatrol(kwVal);
+  };
+  document.getElementById('patrol-kw-input').oninput = (e) => {
+    agentsUiState.patrolKeywordsInput = e.target.value;
+  };
   document.getElementById('btn-patrol-with-kw').onclick = () => {
     const kwVal = document.getElementById('patrol-kw-input').value.trim();
+    agentsUiState.patrolKeywordsInput = kwVal;
     triggerThreadsPatrol(kwVal);
+  };
+  document.getElementById('btn-save-default-kw').onclick = async () => {
+    const kwVal = document.getElementById('patrol-kw-input').value.trim();
+    const list = kwVal.split(/[,，、\n]/).map((s) => s.trim()).filter(Boolean);
+    if (!list.length) return showToast('請至少輸入一個關鍵字');
+    agentsUiState.patrolKeywordsInput = list.join(', ');
+    await api('/api/v1/agents/marketing', {
+      method: 'PATCH',
+      body: JSON.stringify({ persona_config: { keywords: list } }),
+    });
+    showToast(`已將「${list.join('、')}」存為永久預設海巡關鍵字！`);
+    await loadAgentsHub('threads');
   };
   document.getElementById('btn-open-threads-search').onclick = () => {
     const kwVal = document.getElementById('patrol-kw-input').value.trim();

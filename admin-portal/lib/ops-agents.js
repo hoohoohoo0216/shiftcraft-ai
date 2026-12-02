@@ -827,44 +827,49 @@ async function searchSerperForThreads({ keywords, limit = 5, apiKey }) {
 
   for (const kw of picked) {
     if (found.length >= limit + 4) break;
-    const resp = await fetch('https://google.serper.dev/search', {
-      method: 'POST',
-      headers: {
-        'X-API-KEY': key,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        q: `(site:threads.net OR site:threads.com) ${kw}`,
-        gl: 'tw',
-        hl: 'zh-tw',
-        num: 10,
-      }),
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      throw Object.assign(new Error(`Serper Google 搜尋失敗 (${resp.status})：${errText.slice(0, 180)}`), {
-        status: 502,
+    for (const domain of ['threads.com', 'threads.net']) {
+      if (found.length >= limit + 4) break;
+      const resp = await fetch('https://google.serper.dev/search', {
+        method: 'POST',
+        headers: {
+          'X-API-KEY': key,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          q: `site:${domain} ${kw}`,
+          gl: 'tw',
+          hl: 'zh-tw',
+          num: 10,
+        }),
+        signal: AbortSignal.timeout(8000),
       });
-    }
-    const data = await resp.json();
-    for (const item of data.organic || []) {
-      const link = String(item.link || '').trim();
-      if (!/threads\.(?:net|com)/i.test(link)) continue;
-      const snippet = String(item.snippet || '').trim();
-      const title = String(item.title || '').replace(/\s*[•·|—-]\s*Threads.*$/i, '').trim();
-      const postText = snippet.length >= 15 ? snippet : title;
-      if (postText.length < 8) continue;
-      const meta = extractThreadsMetaFromUrl(link, postText);
-      if (seen.has(meta.external_post_id)) continue;
-      seen.add(meta.external_post_id);
-      found.push({
-        external_post_id: meta.external_post_id,
-        author_handle: meta.handle || '@threads_user',
-        author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
-        post_url: link,
-        post_text: postText,
-      });
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        throw Object.assign(new Error(`Serper Google 搜尋失敗 (${resp.status})：${errText.slice(0, 180)}`), {
+          status: 502,
+        });
+      }
+      const data = await resp.json();
+      for (const item of data.organic || []) {
+        const link = String(item.link || '').trim();
+        if (!/threads\.(?:net|com)/i.test(link)) continue;
+        const snippet = String(item.snippet || '').trim();
+        const title = String(item.title || '').replace(/\s*[•·|—-]\s*Threads.*$/i, '').trim();
+        const postText = snippet.length >= 12 ? snippet : title;
+        if (postText.length < 6) continue;
+        const meta = extractThreadsMetaFromUrl(link, postText);
+        if (seen.has(meta.external_post_id)) continue;
+        seen.add(meta.external_post_id);
+        found.push({
+          external_post_id: meta.external_post_id,
+          author_handle: meta.handle || '@threads_user',
+          author_name: (meta.handle || 'Threads 餐飲經營者').replace(/^@/, ''),
+          post_url: link,
+          post_text: postText,
+        });
+      }
+      // If threads.com already returned plenty for this keyword, move to next keyword
+      if (found.length >= limit) break;
     }
   }
 
