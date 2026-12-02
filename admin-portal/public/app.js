@@ -168,12 +168,33 @@ async function switchTab(tab) {
   };
   document.getElementById('page-title').textContent = titles[tab] || '管理系統';
 
-  if (tab === 'overview') await loadOverview();
-  if (tab === 'accounts') await loadAccounts();
-  if (tab === 'subscriptions') await loadSubscriptions();
-  if (tab === 'inbox') await loadInbox();
-  if (tab === 'tracker') await loadTracker();
-  if (tab === 'automation') await loadAutomation();
+  const container = document.getElementById('content-container');
+  container.innerHTML = `<div class="empty-state">載入資料中…</div>`;
+
+  try {
+    if (tab === 'overview') await loadOverview();
+    if (tab === 'accounts') await loadAccounts();
+    if (tab === 'subscriptions') await loadSubscriptions();
+    if (tab === 'inbox') await loadInbox();
+    if (tab === 'tracker') await loadTracker();
+    if (tab === 'automation') await loadAutomation();
+  } catch (err) {
+    console.error('[switchTab error]', err);
+    container.innerHTML = `
+      <div class="panel">
+        <div class="panel-header"><h2 class="panel-title">無法載入此頁面資料</h2></div>
+        <div class="panel-body">
+          <div style="color:var(--danger-text);font-weight:600;margin-bottom:8px;">錯誤訊息：${esc(err.message)}</div>
+          <div class="cell-sub" style="line-height:1.7;">
+            常見原因：<br/>
+            1. 尚未在 Supabase SQL Editor 執行 <code>admin-portal/supabase-admin-schema.sql</code> 建立管理系統資料表。<br/>
+            2. Cloud Run 的 <code>SUPABASE_SERVICE_ROLE_KEY</code> 貼成了 <code>anon / publishable</code> key（請確認使用 <code>service_role</code> 或 <code>sb_secret_...</code>）。
+          </div>
+        </div>
+      </div>
+    `;
+    showToast(err.message);
+  }
 }
 
 function updateInboxBadge(count) {
