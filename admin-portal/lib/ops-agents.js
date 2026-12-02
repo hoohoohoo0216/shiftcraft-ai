@@ -54,18 +54,17 @@ const DEFAULT_AGENT_CONFIGS = {
 6. 結尾自然附上介紹頁網址「shiftcraftai.com/intro」（不用加「歡迎點擊連結」這種罐頭話，直接口語帶過即可，例如「有興趣可以先看介紹 shiftcraftai.com/intro」或「可以趁免費試用 30 天玩看看 shiftcraftai.com/intro」）。`,
     persona_config: {
       keywords: [
-        '試營運 早午餐',
-        '試營運 咖啡廳',
-        '新開幕 餐廳',
-        '新開幕 飲料店',
-        '誠徵 內場 外場',
-        '徵夥伴 早午餐',
-        '徵工讀生 餐飲',
-        '試營運 火鍋',
-        '試營運 拉麵',
+        '試營運',
+        '新開幕',
+        '開幕籌備',
+        '誠徵夥伴',
+        '徵工讀生',
+        '徵內場',
+        '徵外場',
         '餐飲創業',
         '開店日常',
-        '新開幕 甜點',
+        '店長日常',
+        '餐飲老闆',
       ],
       banned_ai_phrases: DEFAULT_BANNED_AI_PHRASES,
       sell_style: 'PEER_SHARE',
@@ -980,18 +979,18 @@ async function searchSerperForThreads({ keywords, limit = 10, timeRange = 'qdr:w
   for (const kw of picked) {
     if (found.length >= targetCount) break;
     const tokens = tokenizeKeyword(kw);
-    const intitleClause = tokens.length
-      ? tokens.map((t) => `intitle:"${t}"`).join(' ')
-      : `intitle:"${kw}"`;
+    const primary = tokens[0] || kw;
+    const rest = tokens.slice(1).join(' ');
 
-    // 1. High-precision: keyword MUST appear in the Threads post's actual <title> (opening text)
-    await runSerperQuery(`site:threads.com inurl:post ${intitleClause}`, tokens);
+    // 1. High-precision: primary keyword in post's actual <title>, secondary words anywhere in post
+    const qPrimary = rest ? `intitle:${primary} ${rest}` : `intitle:${primary}`;
+    await runSerperQuery(`site:threads.com inurl:post ${qPrimary}`, tokens);
     if (found.length < targetCount) {
-      await runSerperQuery(`site:threads.net inurl:post ${intitleClause}`, tokens);
+      await runSerperQuery(`site:threads.net inurl:post ${qPrimary}`, tokens);
     }
-    // 2. If multi-word strict intitle returned few results, relax to primary token in intitle + rest anywhere (still verified by overlap)
-    if (found.length < Math.min(4, limit) && tokens.length >= 2) {
-      await runSerperQuery(`site:threads.com inurl:post intitle:"${tokens[0]}" ${tokens.slice(1).join(' ')}`, tokens);
+    // 2. If still few results, broaden to full post body (still strictly protected by hasTextOverlap against Related-Threads pollution!)
+    if (found.length < Math.min(limit, 6)) {
+      await runSerperQuery(`site:threads.com inurl:post ${kw}`, tokens);
     }
   }
 

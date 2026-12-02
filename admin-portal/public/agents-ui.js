@@ -645,9 +645,9 @@ function renderThreadsSubtab(el) {
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <span class="cell-sub">一鍵切換目標客群：</span>
-          <button class="btn btn-sm" data-kw-preset="試營運 早午餐, 試營運 咖啡廳, 新開幕 餐廳, 新開幕 飲料店">🎉 新店開幕／試營運</button>
-          <button class="btn btn-sm" data-kw-preset="誠徵 內場 外場, 徵夥伴 早午餐, 徵工讀生 餐飲, 徵人 飲料店">🧑‍🍳 店家徵人中</button>
-          <button class="btn btn-sm" data-kw-preset="餐飲創業, 開店日常, 試營運 火鍋, 試營運 拉麵">🏪 老闆開店日常</button>
+          <button class="btn btn-sm" data-kw-preset="試營運, 新開幕, 開幕籌備, 即將開幕">🎉 新店開幕／試營運</button>
+          <button class="btn btn-sm" data-kw-preset="誠徵夥伴, 徵工讀生, 徵內場, 徵外場">🧑‍🍳 店家徵人中</button>
+          <button class="btn btn-sm" data-kw-preset="餐飲創業, 開店日常, 店長日常, 餐飲老闆">🏪 老闆開店日常</button>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
           <input id="patrol-kw-input" class="input" style="flex:1;min-width:200px;" value="${esc(currentKwText)}" placeholder="例：試營運 早午餐, 新開幕 咖啡廳, 誠徵 內場 外場" />
