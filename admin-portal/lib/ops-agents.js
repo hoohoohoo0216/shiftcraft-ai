@@ -50,8 +50,8 @@ const DEFAULT_AGENT_CONFIGS = {
    - LINE 直接打卡：員工不用裝 App、GPS 定位防代打、補卡簽核，還支援外籍員工英/日文介面
    - 自動算薪水：依打卡工時自動算勞基法加班費、特休與電子薪資條，月底一鍵匯出銀行轉帳 CSV
    - 智慧排班防勞檢：單日／全週／整月排班、內建國定假日與一例一休自動防雷
-   - 價格親民：基本方案 $690/店/月、進階方案 $1,290/店/月，基本與進階都有 30 天免費試用，介紹頁網址是 shiftcraftai.com/intro。
-6. 結尾自然附上介紹頁網址「shiftcraftai.com/intro」（不用加「歡迎點擊連結」這種罐頭話，直接口語帶過即可，例如「有興趣可以先看介紹 shiftcraftai.com/intro」或「可以趁免費試用 30 天玩看看 shiftcraftai.com/intro」）。`,
+   - 價格親民：基本方案 $690/店/月、進階方案 $1,290/店/月，基本與進階都有 30 天免費試用。
+6. 【防風控鐵則】不要在貼文或留言內文直接貼外部網址（避免被 Threads 新號風控判定成廣告機器人），改用自然口語引導看主頁簡介，例如「有興趣可以點我主頁連結看介紹，有 30 天免費試用」或「我們主頁有介紹頁可以先看看」。`,
     persona_config: {
       keywords: [
         '試營運',
@@ -70,7 +70,8 @@ const DEFAULT_AGENT_CONFIGS = {
       sell_style: 'PEER_SHARE',
       daily_reply_limit: 15,
       product_pitch_url: 'https://shiftcraftai.com/intro',
-      tone_notes: '鎖定餐飲老闆與新開幕／試營運／徵人店家官方帳號，先真誠恭喜或加油，再以餐飲同行身分自然帶出班匠介紹頁 shiftcraftai.com/intro。',
+      include_url_in_text: false,
+      tone_notes: '鎖定餐飲老闆與新開幕／試營運／徵人店家官方帳號，先真誠恭喜或加油，引導點主頁連結（內文不貼網址以避開 Threads 風控）。',
     },
     training_examples: [
       {
@@ -388,11 +389,16 @@ async function generateTaiwaneseThreadsReply({
 禁用詞彙（絕對不能出現）：${bannedPhrases.join('、')}
 ${examplesPrompt ? `\n${examplesPrompt}` : ''}`;
 
+  const includeUrlInText = Boolean(persona.include_url_in_text);
   const rawPitchUrl = String(persona.product_pitch_url || '').trim();
   const introUrl =
     !rawPitchUrl || /^https?:\/\/(?:www\.)?shiftcraftai\.com\/?$/i.test(rawPitchUrl)
       ? 'shiftcraftai.com/intro'
       : rawPitchUrl.replace(/^https?:\/\//i, '');
+
+  const linkRule = includeUrlInText
+    ? `介紹頁連結（請在留言結尾用自然口語順手帶上，不要用「歡迎點擊連結」等罐頭話）：${introUrl}`
+    : `導流方式（防 Threads 風控）：不要在留言裡直接貼網址，改在結尾自然提一句「有興趣可以點我主頁連結看介紹（有 30 天免費試用）」或「主頁有介紹頁可以先看看」。`;
 
   const userPrompt = `請針對以下這篇台灣 Threads 貼文，撰寫一則像台灣真人路人／餐飲同行的留言回覆：
 
@@ -402,7 +408,7 @@ ${examplesPrompt ? `\n${examplesPrompt}` : ''}`;
 
 偵測到的痛點：${painInfo.detected_pain_point}（建議切入：${painInfo.pitch_angle}）
 指定推銷強度：${REPLY_STYLE_LABELS[style] || style}
-介紹頁連結（請在留言結尾用自然口語順手帶上，不要用「歡迎點擊連結」等罐頭話）：${introUrl}
+${linkRule}
 ${customHint ? `老闆額外指示：${customHint}` : ''}
 
 請直接輸出「留言內文」本身，不要加引號、不要加「回覆：」前綴、不要解釋。`;
@@ -425,14 +431,11 @@ ${customHint ? `老闆額外指示：${customHint}` : ''}
     draftReply = buildTaiwaneseFallbackReply({ postText, painInfo, replyStyle: style });
   }
 
-  // Ensure the intro page link is cleanly included at the end if not already mentioned
-  if (introUrl && !draftReply.toLowerCase().includes(introUrl.toLowerCase())) {
-    if (/shiftcraftai\.com/i.test(draftReply)) {
-      draftReply = draftReply.replace(/https?:\/\/(?:www\.)?shiftcraftai\.com\/?(?!\S)/gi, introUrl);
-      draftReply = draftReply.replace(/\bshiftcraftai\.com\/?(?!\S)/gi, introUrl);
-    } else {
-      draftReply = `${draftReply.replace(/[。！!]+$/, '')} ${introUrl}`;
-    }
+  // Only append raw URL when explicitly enabled; otherwise strip accidental raw URLs to stay safe from Meta anti-spam
+  if (includeUrlInText && introUrl && !draftReply.toLowerCase().includes(introUrl.toLowerCase())) {
+    draftReply = `${draftReply.replace(/[。！!]+$/, '')} ${introUrl}`;
+  } else if (!includeUrlInText) {
+    draftReply = draftReply.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
   }
 
   const smell = evaluateAiSmell(draftReply, bannedPhrases);
@@ -1787,46 +1790,52 @@ const ORIGINAL_POST_TOPICS = [
   {
     key: 'LABOR_LAW_TRAPS',
     label: '餐飲勞基法排班避雷',
-    prompt: '分享台灣餐飲老闆最容易不小心被罰的排班地雷（例如連上7天、輪班間隔沒滿11小時、國定假日撞休補假沒處理），語氣像同行經驗談，最後自然提到用班匠自動防雷（shiftcraftai.com/intro）。',
+    prompt: '分享台灣餐飲老闆最容易不小心被罰的排班地雷（例如連上7天、輪班間隔沒滿11小時、國定假日撞休補假沒處理），語氣像同行經驗談，最後自然引導「有興趣可以點我主頁連結看介紹」，不要貼網址。',
     fallback:
-      '開餐飲店最怕的真的不是沒客人，是排班不小心踩到勞基法被檢舉🫠\n\n像跨夜班間隔沒滿 11 小時、工讀生連上超過 6 天、國定假日撞休息日忘記補假，光用手排 Excel 超容易漏掉。\n\n後來把班表跟國定假日規則交給系統自動防雷，每週至少省下好幾個小時，有興趣可以先看介紹 shiftcraftai.com/intro',
+      '開餐飲店最怕的真的不是沒客人，是排班不小心踩到勞基法被檢舉🫠\n\n像跨夜班間隔沒滿 11 小時、工讀生連上超過 6 天、國定假日撞休息日忘記補假，光用手排 Excel 超容易漏掉。\n\n後來把班表跟國定假日規則交給系統自動防雷，每週至少省下好幾個小時，有興趣的老闆可以點我主頁連結看介紹（有 30 天免費試用）',
   },
   {
     key: 'NEW_SHOP_SETUP',
     label: '新開幕店家 3 件必備小事',
-    prompt: '寫給剛開幕或試營運的早午餐／咖啡廳／飲料店老闆：趁一開始人少還沒爆單時，先把打卡、請假、算薪流程建立好，不要等忙起來才補救。語氣真誠務實，結尾帶 shiftcraftai.com/intro。',
+    prompt: '寫給剛開幕或試營運的早午餐／咖啡廳／飲料店老闆：趁一開始人少還沒爆單時，先把打卡、請假、算薪流程建立好，不要等忙起來才補救。語氣真誠務實，結尾引導看主頁連結，不要貼網址。',
     fallback:
-      '給剛試營運或準備開幕的餐飲老闆一個真心建議：趁現在人手還沒爆增，打卡跟算薪水一定要從第一天就標準化！\n\n很多店一開始想說幾個人用紙本或 LINE 記事本記就好，結果三個月後生意一忙，補卡跟加班費對到懷疑人生😂\n\n員工直接用 LINE 打卡、月底自動算薪水其實一個月幾百塊就搞定，可以先看介紹 shiftcraftai.com/intro',
+      '給剛試營運或準備開幕的餐飲老闆一個真心建議：趁現在人手還沒爆增，打卡跟算薪水一定要從第一天就標準化！\n\n很多店一開始想說幾個人用紙本或 LINE 記事本記就好，結果三個月後生意一忙，補卡跟加班費對到懷疑人生😂\n\n員工直接用 LINE 打卡、月底自動算薪水其實一個月幾百塊就搞定，想看介紹可以直接點我們主頁連結喔',
   },
   {
     key: 'MONTH_END_PAYROLL',
     label: '月底算薪水省時攻略',
-    prompt: '聊餐飲老闆每個月底算薪水的痛（紙本打卡單模糊、1.34/1.67 加班費、特休天數、逐筆匯款），對比改成 LINE 打卡串自動算薪與銀行整批 CSV 匯出的解脫感，結尾帶 shiftcraftai.com/intro。',
+    prompt: '聊餐飲老闆每個月底算薪水的痛（紙本打卡單模糊、1.34/1.67 加班費、特休天數、逐筆匯款），對比改成 LINE 打卡串自動算薪與銀行整批 CSV 匯出的解脫感，結尾引導看主頁連結，不要貼網址。',
     fallback:
-      '每到月底算薪水真的超考驗店長的耐心，紙本卡鐘字跡糊掉、忘記打下班卡、正職跟工讀的 1.34 / 1.67 加班費還要按計算機慢慢拆。\n\n其實把 LINE 打卡直接串好薪資表，月底特休、加班費跟銀行整批轉帳檔幾分鐘就出來了，真的不用再熬夜對工時。\n\n基本方案一個月才 $690 還有 30 天免費試用，有需要可以去看看 shiftcraftai.com/intro',
+      '每到月底算薪水真的超考驗店長的耐心，紙本卡鐘字跡糊掉、忘記打下班卡、正職跟工讀的 1.34 / 1.67 加班費還要按計算機慢慢拆。\n\n其實把 LINE 打卡直接串好薪資表，月底特休、加班費跟銀行整批轉帳檔幾分鐘就出來了，真的不用再熬夜對工時。\n\n基本方案一個月才 $690 還有 30 天免費試用，有需要可以點我主頁連結先看看介紹',
   },
   {
     key: 'LINE_CLOCKIN_FOREIGN',
     label: 'LINE 打卡免裝 App＋外籍員工',
-    prompt: '聊餐飲店請工讀生或外籍夥伴時，教新 App 太麻煩，改成直接用原本的 LINE 定位打卡、手機補卡簽核、中英日文切換有多方便，結尾自然帶 shiftcraftai.com/intro。',
+    prompt: '聊餐飲店請工讀生或外籍夥伴時，教新 App 太麻煩，改成直接用原本的 LINE 定位打卡、手機補卡簽核、中英日文切換有多方便，結尾自然引導點主頁連結，不要貼網址。',
     fallback:
-      '店裡流動率高或是有聘外籍夥伴的時候，真的不要叫大家下載什麼複雜的打卡 App，光教登入就教半天😂\n\n直接讓員工用原本的 LINE 定位打卡、查班表、請假簽核，而且外籍夥伴還能直接看英文或日文介面，對店長來說省事超多。\n\n有興趣的老闆可以去看看這個介紹頁，有 30 天免費試用 shiftcraftai.com/intro',
+      '店裡流動率高或是有聘外籍夥伴的時候，真的不要叫大家下載什麼複雜的打卡 App，光教登入就教半天😂\n\n直接讓員工用原本的 LINE 定位打卡、查班表、請假簽核，而且外籍夥伴還能直接看英文或日文介面，對店長來說省事超多。\n\n有興趣的老闆可以點我們主頁連結看介紹，現在有 30 天免費試用可以玩看看',
   },
   {
     key: 'OWNER_WEEKEND_BACK',
     label: '把禮拜天晚上還給老闆',
-    prompt: '用溫暖共鳴的語氣聊餐飲老闆禮拜天晚上打烊後還在改下週班表的疲憊感，分享把排班與算薪交給工具後找回休息時間的心得，自然引導看 shiftcraftai.com/intro 或留言交流。',
+    prompt: '用溫暖共鳴的語氣聊餐飲老闆禮拜天晚上打烊後還在改下週班表的疲憊感，分享把排班與算薪交給工具後找回休息時間的心得，自然引導看主頁連結或留言交流，不要貼網址。',
     fallback:
-      '有多少餐飲老闆跟店長，禮拜天打烊清完廚房，回家還要打開電腦改下週班表？\n\n工讀生臨時請假、誰跟誰不能排同班、月底又要算薪水，這些瑣事真的比站內場還耗心神。\n\n把排班、LINE 打卡跟算薪整合進同一套工具後，週末終於能好好放空了。想了解怎麼運作可以先看這裡 shiftcraftai.com/intro',
+      '有多少餐飲老闆跟店長，禮拜天打烊清完廚房，回家還要打開電腦改下週班表？\n\n工讀生臨時請假、誰跟誰不能排同班、月底又要算薪水，這些瑣事真的比站內場還耗心神。\n\n把排班、LINE 打卡跟算薪整合進同一套工具後，週末終於能好好放空了。想了解怎麼運作可以直接點主頁連結看看，或留言聊聊！',
   },
 ];
 
 async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
   const cfg = agentConfig || DEFAULT_AGENT_CONFIGS.marketing;
   const persona = cfg.persona_config || {};
+  const includeUrlInText = Boolean(persona.include_url_in_text);
   const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
   const picked = topic
-    ? { key: 'CUSTOM', label: topic, prompt: `針對主題「${topic}」寫一篇給台灣餐飲老闆／店長看的 Threads 原創分享文，結尾自然帶上介紹頁 shiftcraftai.com/intro。`, fallback: ORIGINAL_POST_TOPICS[0].fallback }
+    ? {
+        key: 'CUSTOM',
+        label: topic,
+        prompt: `針對主題「${topic}」寫一篇給台灣餐飲老闆／店長看的 Threads 原創分享文，結尾自然引導點主頁連結看介紹，不要貼外部網址。`,
+        fallback: ORIGINAL_POST_TOPICS[0].fallback,
+      }
     : ORIGINAL_POST_TOPICS[Math.floor(Math.random() * ORIGINAL_POST_TOPICS.length)];
 
   const goodExamples = (cfg.training_examples || []).filter((e) => e.type === 'GOOD').slice(-4);
@@ -1842,7 +1851,11 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
 2. 絕對禁用 AI 味詞彙：${bannedPhrases.join('、')}。
 3. 禁止使用 1. 2. 3. 條列式或塞滿 emoji（最多 0～1 個表情符號），善用空行分段讓手機好讀。
 4. 字數控制在 90～220 字之間（Threads 黃金閱讀長度）。
-5. 結尾自然帶上介紹頁網址「shiftcraftai.com/intro」（不要寫「歡迎點擊連結」這種罐頭話）。
+5. ${
+    includeUrlInText
+      ? '結尾自然帶上介紹頁網址「shiftcraftai.com/intro」。'
+      : '【防風控】不要在貼文內文放任何網址，改在結尾自然引導「有興趣可以點主頁連結看介紹」或歡迎留言交流。'
+  }
 6. 基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆享 30 天免費試用。${examplesHint}`;
 
   const userPrompt = `${picked.prompt}\n\n請直接輸出貼文內文，不要加標題、不要加引號、不要加任何解釋。`;
@@ -1863,8 +1876,10 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
   if (!postText) {
     postText = picked.fallback;
   }
-  if (!/shiftcraftai\.com\/intro/i.test(postText)) {
+  if (includeUrlInText && !/shiftcraftai\.com\/intro/i.test(postText)) {
     postText = `${postText.replace(/[。！!]+$/, '')}\n\n有興趣可以先看介紹 shiftcraftai.com/intro`;
+  } else if (!includeUrlInText) {
+    postText = postText.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
   }
   const smell = evaluateAiSmell(postText, bannedPhrases);
   return {
@@ -1942,13 +1957,18 @@ async function fetchOwnThreadsRecentComments({ agentConfig = null, existingExter
 async function generateReplyToOwnPostComment({ parentPostText, commentText, commenterHandle, agentConfig = null }) {
   const cfg = agentConfig || DEFAULT_AGENT_CONFIGS.marketing;
   const persona = cfg.persona_config || {};
+  const includeUrlInText = Boolean(persona.include_url_in_text);
   const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
 
   const systemInstruction = `你是「班匠 ShiftCraft AI」(@shiftcrafttw) 的創辦人，現在有餐飲老闆或網友在你自己的 Threads 貼文底下留言，請用最親切、道地、真誠的台灣口語繁體中文回覆對方。
 規則：
 1. 直接回答對方的疑問或回應他的共鳴，字數 35～110 字，不用罐頭客服語氣（禁用：${bannedPhrases.join('、')}）。
 2. 產品資訊（視需要引用）：基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆提供 30 天免費試用（免綁卡）。
-3. 結尾自然附上介紹頁「shiftcraftai.com/intro」讓對方先看介紹再試用。`;
+3. ${
+    includeUrlInText
+      ? '結尾自然附上介紹頁「shiftcraftai.com/intro」讓對方先看介紹再試用。'
+      : '不要直接貼網址（避免觸發 Threads 風控），改在結尾親切說「點我們主頁連結就能先看介紹跟免費試用 30 天，有問題隨時問我！」。'
+  }`;
 
   const userPrompt = `我原本發的貼文：「${parentPostText || '班匠排班算薪分享'}」
 對方 (${commenterHandle || '網友'}) 的留言：「${commentText}」
@@ -1969,10 +1989,12 @@ async function generateReplyToOwnPostComment({ parentPostText, commentText, comm
     }
   }
   if (!draft) {
-    draft = `感謝留言！基本方案 $690/店/月（LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（含智慧排班防勞檢），兩個都有 30 天免費試用免綁卡，可以先看這邊介紹 shiftcraftai.com/intro 有問題隨時問我！`;
+    draft = `感謝留言！基本方案 $690/店/月（LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（含智慧排班防勞檢），兩個都有 30 天免費試用免綁卡，點我們主頁連結就能先看介紹，有問題隨時問我！`;
   }
-  if (!/shiftcraftai\.com\/intro/i.test(draft)) {
+  if (includeUrlInText && !/shiftcraftai\.com\/intro/i.test(draft)) {
     draft = `${draft.replace(/[。！!]+$/, '')} shiftcraftai.com/intro`;
+  } else if (!includeUrlInText) {
+    draft = draft.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
   }
   const smell = evaluateAiSmell(draft, bannedPhrases);
   return {
