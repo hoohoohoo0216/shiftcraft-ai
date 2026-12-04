@@ -1320,6 +1320,40 @@ async function patrolThreads({
   };
 }
 
+async function publishThreadsContainerWithRetry({ userId, creationId, accessToken, label = '發布' }) {
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const delays = [1800, 2500, 4000, 5000];
+  let lastErrText = '';
+  let lastStatus = 400;
+
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    await wait(delays[attempt]);
+    const pubResp = await fetch(
+      `https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads_publish`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({
+          creation_id: creationId,
+          access_token: accessToken,
+        }),
+      }
+    );
+    if (pubResp.ok) {
+      return await pubResp.json();
+    }
+    lastStatus = pubResp.status;
+    lastErrText = await pubResp.text().catch(() => '');
+    const isTransientNotReady =
+      lastErrText.includes('4279009') ||
+      lastErrText.includes('IN_PROGRESS') ||
+      /does not exist/i.test(lastErrText);
+    if (!isTransientNotReady) break;
+  }
+
+  throw new Error(`Threads ${label}失敗 (${lastStatus}): ${lastErrText.slice(0, 220)}`);
+}
+
 async function publishThreadsReply({ externalPostId, replyText, agentConfig = null }) {
   const auth = resolveThreadsAuth(agentConfig);
   const token = auth.access_token;
@@ -1355,23 +1389,13 @@ async function publishThreadsReply({ externalPostId, replyText, agentConfig = nu
   const created = await createResp.json();
   if (!created?.id) throw new Error('Threads API 未回傳 creation_id');
 
-  // Step 2: Publish reply container
-  const pubResp = await fetch(
-    `https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads_publish`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        creation_id: created.id,
-        access_token: token,
-      }),
-    }
-  );
-  if (!pubResp.ok) {
-    const errText = await pubResp.text().catch(() => '');
-    throw new Error(`Threads 發布回覆失敗 (${pubResp.status}): ${errText.slice(0, 220)}`);
-  }
-  const pubData = await pubResp.json();
+  // Step 2: Publish reply container (with Meta-recommended container propagation wait & retry)
+  const pubData = await publishThreadsContainerWithRetry({
+    userId,
+    creationId: created.id,
+    accessToken: token,
+    label: '發布回覆',
+  });
   return {
     live_published: true,
     mode: 'THREADS_LIVE_API',
@@ -1405,22 +1429,12 @@ async function publishThreadsNewPost({ text, agentConfig = null }) {
   const created = await createResp.json();
   if (!created?.id) throw new Error('Threads API 未回傳 creation_id');
 
-  const pubResp = await fetch(
-    `https://graph.threads.net/v1.0/${encodeURIComponent(userId)}/threads_publish`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({
-        creation_id: created.id,
-        access_token: auth.access_token,
-      }),
-    }
-  );
-  if (!pubResp.ok) {
-    const errText = await pubResp.text().catch(() => '');
-    throw new Error(`發布 Threads 貼文失敗 (${pubResp.status}): ${errText.slice(0, 220)}`);
-  }
-  const pubData = await pubResp.json();
+  const pubData = await publishThreadsContainerWithRetry({
+    userId,
+    creationId: created.id,
+    accessToken: auth.access_token,
+    label: '發布貼文',
+  });
   return {
     published_post_id: String(pubData.id || created.id),
     username: auth.username,
