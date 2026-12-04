@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>隱私權政策 Privacy Policy｜班匠 ShiftCraft AI</title>
+  <meta name="description" content="班匠 ShiftCraft AI 官方隱私權政策與 Meta Threads API 資料使用說明（繁體中文／English）。" />
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root { --bg:#FAF8F4; --surface:#FFFFFF; --ink:#1C1917; --ink-2:#57534E; --border:rgba(28,25,23,0.1); --accent:#D45D27; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Noto Sans TC','Inter',sans-serif; background:var(--bg); color:var(--ink); line-height:1.8; }
+    header { background:var(--surface); border-bottom:1px solid var(--border); padding:16px 24px; }
+    .nav { max-width:860px; margin:0 auto; display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .brand { display:flex; align-items:center; gap:10px; font-weight:700; text-decoration:none; color:var(--ink); }
+    .brand img { width:32px; height:32px; border-radius:8px; }
+    main { max-width:860px; margin:36px auto 64px; padding:0 24px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:36px; margin-bottom:24px; }
+    h1 { font-size:28px; margin-bottom:8px; }
+    h2 { font-size:19px; margin:24px 0 8px; color:var(--ink); }
+    p, li { font-size:15px; color:var(--ink-2); margin-bottom:8px; }
+    ul { padding-left:20px; margin-bottom:12px; }
+    .meta { font-size:13px; color:#78716C; margin-bottom:20px; }
+    a { color:var(--accent); }
+    @media (max-width:600px) { .card { padding:22px; } h1 { font-size:23px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav">
+      <a class="brand" href="https://shiftcraftai.com/intro">
+        <img src="../assets/logo-icon.png" alt="ShiftCraft AI" />
+        <span>班匠 ShiftCraft AI</span>
+      </a>
+      <a href="https://shiftcraftai.com" style="font-size:14px;font-weight:600;text-decoration:none;">返回官網 →</a>
+    </div>
+  </header>
+
+  <main>
+    <article class="card">
+      <h1>Privacy Policy｜隱私權政策</h1>
+      <div class="meta">Effective Date / 生效日期：2026-01-01 · Contact / 聯絡信箱：service@shiftcraftai.com</div>
+
+      <h2>1. Overview（服務與資料保護總則）</h2>
+      <p>
+        ShiftCraft AI（「班匠 ShiftCraft AI」，網站：https://shiftcraftai.com）重視您的個人資料與隱私權保護。本政策說明我們在提供雲端餐飲排班、考勤算薪與官方社群管理（包含 Meta Threads API 整合功能）時，如何蒐集、使用、保存及保護您的資料。
+      </p>
+      <p>
+        ShiftCraft AI ("we", "our", "us") respects your privacy. This Privacy Policy explains how we collect, use, store, and protect information when you use ShiftCraft AI web applications and our Meta Threads API integration.
+      </p>
+
+      <h2>2. Information We Collect（我們蒐集的資料）</h2>
+      <ul>
+        <li><strong>Account &amp; Store Information（帳號與門市資料）</strong>：姓名、電子郵件、門市名稱、排班與出勤設定資料。</li>
+        <li><strong>Meta Threads API Data（透過 Meta Threads API 授權之資料）</strong>：僅在管理員或使用者明確透過 Meta OAuth 授權後，存取以下經授權之範圍（Scopes）：
+          <ul>
+            <li><code>threads_basic</code>：基本帳號識別（Threads User ID、使用者名稱與頭像）。</li>
+            <li><code>threads_content_publish</code>：依管理員核准之內容發布官方貼文至已授權之 Threads 帳號。</li>
+            <li><code>threads_read_replies</code> / <code>threads_manage_replies</code>：讀取已授權帳號貼文下方之留言，並在審核或授權後透過官方 API 回覆留言。</li>
+            <li><code>threads_keyword_search</code>：搜尋公開 Threads 貼文以進行市場趨勢分析與合規互動草稿研擬（僅限公開貼文，不存取任何私密帳號或私人訊息）。</li>
+          </ul>
+        </li>
+      </ul>
+
+      <h2>3. How We Use Information（資料使用方式）</h2>
+      <ul>
+        <li>提供並維護班匠雲端排班、打卡與薪資計算核心服務。</li>
+        <li>協助已授權之管理員管理官方 Threads 帳號貼文發布、回覆訪客留言及分析餐飲營運公開討論趨勢。</li>
+        <li>我們<strong>絕不會</strong>將您的資料或任何透過 Meta Threads API 取得之資料出售、出租或揭露予無關第三方或用於廣告仲介。</li>
+      </ul>
+
+      <h2>4. Data Storage &amp; Security（資料安全與保存）</h2>
+      <p>
+        所有授權憑證（Access Tokens）與資料庫紀錄皆儲存於加密雲端環境（Google Cloud Run 與 Supabase），並僅限經身分驗證之系統管理員存取。當使用者解除授權或提出刪除要求時，我們將立即撤銷並刪除所有對應之存取權杖與暫存資料。
+      </p>
+
+      <h2>5. User Data Deletion（資料刪除權利與方式）</h2>
+      <p>
+        您可隨時透過 Meta Threads 帳號設定取消本應用程式之授權，或前往 <a href="https://shiftcraftai.com/data-deletion">https://shiftcraftai.com/data-deletion</a> 依步驟申請刪除您的所有資料，或直接來信 <strong>service@shiftcraftai.com</strong>，我們將於 7 個工作天內完成徹底刪除並回覆確認。
+      </p>
+      <p>
+        You may revoke access at any time from your Threads account settings, or request complete deletion of your data at <a href="https://shiftcraftai.com/data-deletion">https://shiftcraftai.com/data-deletion</a> or by emailing <strong>service@shiftcraftai.com</strong>. All associated tokens and records will be permanently removed within 7 business days.
+      </p>
+
+      <h2>6. Contact Us（聯絡我們）</h2>
+      <p>
+        若您對本隱私權政策有任何疑問，請來信：<strong>service@shiftcraftai.com</strong>。
+      </p>
+    </article>
+  </main>
+</body>
+</html>
