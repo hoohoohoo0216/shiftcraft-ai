@@ -16,8 +16,12 @@ const {
 } = require('./lib/issue-agent');
 const {
   REPLY_STYLE_LABELS,
+  ORIGINAL_POST_TOPICS,
   evaluateAiSmell,
   generateTaiwaneseThreadsReply,
+  generateOriginalThreadsPost,
+  fetchOwnThreadsRecentComments,
+  generateReplyToOwnPostComment,
   resolveThreadsAuth,
   verifyThreadsToken,
   exchangeThreadsShortToLongToken,
