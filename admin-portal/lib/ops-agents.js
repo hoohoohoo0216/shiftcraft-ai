@@ -1407,7 +1407,7 @@ async function publishThreadsReply({ externalPostId, replyText, agentConfig = nu
   };
 }
 
-async function publishThreadsNewPost({ text, agentConfig = null }) {
+async function publishThreadsNewPost({ text, followupReply = '', agentConfig = null }) {
   const auth = resolveThreadsAuth(agentConfig);
   if (!auth.connected) {
     throw Object.assign(new Error('請先點「綁定 Threads 帳號」完成連線，才能直接發布新貼文！'), { status: 400 });
@@ -1438,10 +1438,36 @@ async function publishThreadsNewPost({ text, agentConfig = null }) {
     accessToken: auth.access_token,
     label: '發布貼文',
   });
+  const publishedPostId = String(pubData.id || created.id);
+
+  // Optional 2F self-reply chain (1F hooks algorithm with zero links, 2F handles soft funnel!)
+  let publishedFollowupId = '';
+  let followupWarning = '';
+  const cleanFollowup = String(followupReply || '').trim();
+  if (cleanFollowup && /^\d+$/.test(publishedPostId)) {
+    try {
+      await new Promise((r) => setTimeout(r, 2500));
+      const repRes = await publishThreadsReply({
+        externalPostId: publishedPostId,
+        replyText: cleanFollowup,
+        agentConfig,
+      });
+      if (repRes?.live_published) {
+        publishedFollowupId = repRes.published_reply_id || '';
+      }
+    } catch (err) {
+      followupWarning = `（1樓已發成功，2樓串文回覆略過：${err.message.slice(0, 80)}）`;
+      console.warn('[publishThreadsNewPost 2F followup]', err.message);
+    }
+  }
+
   return {
-    published_post_id: String(pubData.id || created.id),
+    published_post_id: publishedPostId,
+    published_followup_id: publishedFollowupId,
     username: auth.username,
-    message: `已成功發布新貼文至 Threads（@${auth.username || userId}）！`,
+    message: `已成功發布新貼文至 Threads（@${auth.username || userId}）${
+      publishedFollowupId ? '並自動接續發布 2 樓串文！' : '！'
+    }${followupWarning}`,
   };
 }
 
@@ -1785,16 +1811,28 @@ function createInitialAgentSeedData() {
   };
 }
 
-// ==================== PERSONAL FULL-AUTO THREADS ENGINE (VIRAL 4-FORMAT GROWTH + OWN COMMENTS) ====================
+// ==================== PERSONAL FULL-AUTO THREADS ENGINE (VIRAL 5-FORMAT + 1F/2F CHAIN + OWN COMMENTS) ====================
 const ORIGINAL_POST_TOPICS = [
+  {
+    key: 'FREE_CALC_MAGNET',
+    label: '🧮 免費加班費計算機誘餌（留+1吸粉）',
+    noPitch: false,
+    prompt:
+      '寫一篇【免費實用工具誘餌文】：以開過餐廳的老闆角度分享，月底幫正職跟 PT 算 1.34 / 1.67 加班費、休息日、國定假日雙倍薪超容易算錯少給 1 塊錢被罰，所以我乾脆做了一個完全免費、免登入的「台灣餐飲加班費＆排班防勞檢試算器」放在網路上給同行免費拿去用！結尾叫有開店或當店長的在底下留「+1」，我直接回覆你怎麼用（主文不貼網址）。',
+    fallback:
+      '台灣餐飲老闆跟店長應該都懂，月底幫正職跟工讀拆算 1.34、1.67 加班費還有國定假日雙倍薪有多容易算錯，有時候少給幾塊錢被檢舉就直接飛走兩萬🫠\n\n我乾脆自己做了一個完全免費、不用登入的「台灣餐飲加班費＆排班防勞檢試算器」，3 秒就能算出平日／休息日／國定假日合法金額，還能順便健檢連班跟 11 小時輪班間隔。\n\n有在管店或排班的老闆想免費拿去用的，底下留「+1」我直接告訴你在哪裡用！',
+    defaultFollowup:
+      '補充一下：這支免費計算機直接點我主頁簡介的連結進去右上角「免費加班費試算」就用得到，手機打開 3 秒就能算，歡迎收藏起來月底用！',
+  },
   {
     key: 'OWNER_DEBATE_HOOK',
     label: '🔥 餐飲老闆提問衝流量（零推銷）',
     noPitch: true,
     prompt:
-      '寫一篇【完全不提產品、不推銷】的台灣餐飲老闆共鳴提問文（例如：現在台北／台灣請穩定內場正職要開多少才找得到人？工讀生臨時請假大家都怎麼救火？尖峰時段人力怎麼抓？）。結尾一定要拋出一個讓餐飲老闆忍不住想留言吐苦水或討論的問句！',
+      '寫一篇【完全不提產品、不推銷】的台灣餐飲老闆共鳴提問文（例如：現在台灣請穩定內場正職要開多少才找得到人？工讀生臨時請假大家都怎麼救火？餐飲旺季排班最怕遇到什麼狀況？）。結尾一定要拋出一個讓餐飲老闆忍不住想留言吐苦水或討論的問句！',
     fallback:
       '認真問各位台灣餐飲老闆，現在請一個穩定的內場正職，月薪到底要開到多少才真的找得到人？\n\n最近跟幾個開早午餐跟餐酒館的朋友聊天，有人開到 45K 還是整個月沒幾個來面試，不然就是報到三天直接消失🫠\n\n好奇大家最近徵人都還順利嗎？你們店裡都怎麼留住好夥伴的？',
+    defaultFollowup: '',
   },
   {
     key: 'LABOR_LAW_SAVE_GUIDE',
@@ -1804,15 +1842,19 @@ const ORIGINAL_POST_TOPICS = [
       '寫一篇【高價值收藏乾貨文，完全不硬推銷產品】：分享台灣餐飲店最容易被勞檢開罰 2 萬起跳的 3 個排班或算薪盲點（例如：國定假日剛好撞到員工休息日忘記補假、跨夜班間隔未滿 11 小時、工讀生國定假日出勤沒算雙倍薪）。結尾提醒老闆先收藏，並問大家有沒有踩過類似的坑。',
     fallback:
       '剛開餐飲店最容易不小心被勞檢罰 2 萬起跳的 3 個地雷，建議有開店的老闆先收藏起來：\n\n第一個是「國定假日剛好撞到員工排休」，很多人以為放掉就算了，其實依規定要另外補假一天。\n\n第二個是「晚班接隔天早班」，如果中間休息沒滿 11 小時，被抽查到就是直接開罰。\n\n第三個是「工讀生國定假日上班」，不管只上幾小時，當天時薪都要算雙倍。\n\n以前自己開店也差點踩過第一個坑，大家還有遇過哪些很細節的勞檢規定嗎？',
+    defaultFollowup:
+      '如果想快速檢查自己店裡的班表有沒有踩到這幾個地雷，我有做一個免費的餐飲防勞檢健檢小工具放在主頁連結裡，需要的老闆歡迎自取！',
   },
   {
     key: 'COMMENT_PLUS_ONE_TRIAL',
     label: '🎁 留言「+1」領 30 天試用（衝互動抓名單）',
     noPitch: false,
     prompt:
-      '用【自己開過餐廳的老闆】第一人稱寫一篇真實互動文：以前月底對紙本卡鐘、算 1.34/1.67 加班費、排班怕違勞基法搞到半夜，受不了乾脆自己做了一套給台灣餐飲用的「LINE 打卡＋防勞檢排班＋自動算薪」工具。現在開放 30 天免費試用（免綁卡），結尾引導「有開店的老闆想玩看看的底下留『+1』，我直接回覆你介紹（或直接點主頁連結先看）」，絕對不要在文裡貼網址！',
+      '用【自己開過餐廳的老闆】第一人稱寫一篇真實互動文：以前月底對紙本卡鐘、算 1.34/1.67 加班費、排班怕違勞基法搞到半夜，受不了乾脆自己做了一套給台灣餐飲用的「LINE 打卡＋防勞檢排班＋自動算薪」工具。現在開放 30 天免費試用（免綁卡），結尾引導「有開店的老闆想玩看看的底下留『+1』，我直接回覆你介紹」，絕對不要在文裡貼網址！',
     fallback:
-      '以前自己開餐廳，每個月底對紙本打卡單、算 1.34 跟 1.67 加班費、還要怕排班不小心踩到勞基法，常常對到半夜兩點還在懷疑人生😂\n\n後來真的受不了，乾脆自己做了一套專給台灣餐飲店用的工具：員工不用裝 App 直接用 LINE 打卡、請假簽核，系統幫你防勞檢排班、月底一鍵自動算薪跟匯出銀行轉帳檔。\n\n最近剛開放 30 天免費試用（免綁卡），有開店的老闆或店長想玩看看的，底下留「+1」我直接回覆你，也可以直接點我主頁連結先看 3 分鐘介紹！',
+      '以前自己開餐廳，每個月底對紙本打卡單、算 1.34 跟 1.67 加班費、還要怕排班不小心踩到勞基法，常常對到半夜兩點還在懷疑人生😂\n\n後來真的受不了，乾脆自己做了一套專給台灣餐飲店用的工具：員工不用裝 App 直接用 LINE 打卡、請假簽核，系統幫你防勞檢排班、月底一鍵自動算薪跟匯出銀行轉帳檔。\n\n最近剛開放 30 天免費試用（免綁卡），有開店的老闆或店長想玩看看的，底下留「+1」我直接回覆你！',
+    defaultFollowup:
+      '補個細節：小店如果不需要排班、只要 LINE 打卡＋自動算薪的基本方案一個月才 $690，需要智慧排班防勞檢的進階方案 $1,290，兩個都提供 30 天免費試用免綁卡，直接點主頁連結就有 3 分鐘介紹喔！',
   },
   {
     key: 'FOUNDER_STORY_REAL',
@@ -1822,6 +1864,8 @@ const ORIGINAL_POST_TOPICS = [
       '寫一篇「Build in Public」真實幕後故事：以開過餐廳的創辦人角度，分享一個具體又真實的餐飲管理小故事（例如外籍夥伴看不懂中文班表、員工忘記打下班卡怎麼用 LINE 補卡解決、或是剛開幕小店其實不用排班只需要打卡算薪），語氣像跟同行朋友聊天，結尾用一個提問引導老闆留言交流，不要貼網址。',
     fallback:
       '以前在店裡請過幾位很認真的外籍夥伴，但每次排好中文班表貼群組，他們都要截圖再拿去翻譯，有時候翻錯字還會看錯早晚班。\n\n後來做這套系統時，我就堅持員工端一定要直接做在 LINE 裡面，而且一打開自動切換中、英、日文介面，請假補卡都直接用自己看得懂的語言按。\n\n好奇大家店裡現在都怎麼發班表跟記出勤？還在用 LINE 群組貼圖跟紙本卡鐘嗎？',
+    defaultFollowup:
+      '如果有老闆也有聘外籍夥伴、想看看中英日文 LINE 打卡班表長怎樣，直接點我主頁連結看 3 分鐘介紹（也可以免綁卡試用 30 天）！',
   },
 ];
 
@@ -1839,7 +1883,9 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
         label: topic,
         noPitch: false,
         prompt: `以開過餐廳的台灣創辦人角度，針對主題「${topic}」寫一篇高互動 Threads 貼文。要像真人餐飲老闆聊天，結尾加上一個讓同行想留言的提問或「留 +1」互動鉤子，不要貼任何外部網址。`,
-        fallback: ORIGINAL_POST_TOPICS[2].fallback,
+        fallback: ORIGINAL_POST_TOPICS[0].fallback,
+        defaultFollowup:
+          '補充一下：我們主頁連結裡有放免費餐飲加班費試算器跟 3 分鐘系統介紹，有需要的老闆歡迎直接點進去看看！',
       }
     : ORIGINAL_POST_TOPICS[Math.floor(Math.random() * ORIGINAL_POST_TOPICS.length)];
 
@@ -1849,30 +1895,48 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
     : '';
 
   const systemInstruction = `你是「班匠 ShiftCraft AI」（@shiftcrafttw）的創辦人，你自己本來就在台灣開過餐廳，深刻懂餐飲老闆每天的痛。
-你現在要在 Threads 寫一篇【高自然流量、高留言數、讓台灣餐飲老闆願意互動或追蹤】的爆款貼文。
+你現在要在 Threads 寫一篇【高自然流量、高留言數、讓台灣餐飲老闆願意互動或追蹤】的爆款貼文（1樓主文 ＋ 2樓自動補充留言）。
 
 Threads 演算法爆款鐵則（務必遵守）：
 1. 道地台灣口語繁體中文，第一人稱像真人老闆在滑脆聊天，真誠接地氣，絕不寫成廣告型錄。
 2. 絕對禁用 AI 味詞彙：${bannedPhrases.join('、')}。
 3. 禁止使用「1. 2. 3.」呆板條列或塞滿 emoji（最多 0～1 個表情符號），用自然空行分段讓手機 3 秒掃完。
-4. 字數控制在 110～230 字之間。
-5. 【演算法防限流鐵則】內文絕對不要放任何網址（不要寫 http 或 shiftcraftai.com），以免被 Threads 演算法限流！
+4. 1樓主文字數 110～220 字；2樓補充留言 40～95 字（若為純提問衝流量文，2樓可留空字串）。
+5. 【演算法防限流鐵則】1樓跟2樓都絕對不要放任何網址（不要寫 http 或 shiftcraftai.com），改引導點「主頁連結」或「底下留 +1」！
 6. ${
     picked.noPitch
-      ? '【本篇為純流量／乾貨漲粉文】全程不要提到「班匠」或任何價格方案，專心提供價值並用結尾提問引爆餐飲老闆留言討論！'
-      : '若提到工具，自然帶過即可（基本方案 $690/店/月、進階方案 $1,290/店/月，皆有 30 天免綁卡試用），結尾用「底下留 +1」或「點主頁連結看介紹」或提問收尾。'
+      ? '【1樓為純流量／乾貨漲粉文】1樓全程不要提到「班匠」或任何價格方案，專心提供價值並用結尾提問引爆餐飲老闆留言討論！'
+      : '若提到工具，自然帶過即可（基本方案 $690/店/月、進階方案 $1,290/店/月，皆有 30 天免綁卡試用，另有免費加班費＆防勞檢計算機），結尾用「底下留 +1」或「點主頁連結看介紹」收尾。'
   }${examplesHint}`;
 
-  const userPrompt = `${picked.prompt}\n\n請直接輸出貼文內文，不要加標題、不要加引號、不要加任何解釋。`;
+  const userPrompt = `${picked.prompt}
+
+請嚴格回傳純 JSON 物件（不要加 markdown 標記或額外文字）：
+{
+  "post_text": "1樓主文內容（純文字，可用換行分段）",
+  "followup_reply": "2樓自動接話自回覆（用來自然補充免費試算器或主頁連結；若是純討論提問文不想打擾討論可留空字串）"
+}`;
 
   let postText = '';
+  let followupReply = picked.defaultFollowup || '';
   let usedGemini = false;
   if (process.env.GEMINI_API_KEY) {
     try {
       const raw = await callGemini(userPrompt, systemInstruction, { temperature: 0.85 });
       if (raw) {
-        postText = raw.trim().replace(/^["「]|["」]$/g, '').trim();
-        usedGemini = true;
+        const cleaned = raw.replace(/```json|```/gi, '').trim();
+        const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (parsed?.post_text) {
+            postText = String(parsed.post_text).trim();
+            followupReply = typeof parsed.followup_reply === 'string' ? parsed.followup_reply.trim() : followupReply;
+            usedGemini = true;
+          }
+        } else {
+          postText = cleaned.replace(/^["「]|["」]$/g, '').trim();
+          usedGemini = true;
+        }
       }
     } catch (err) {
       console.warn('[Original Threads Post] Gemini fallback:', err.message);
@@ -1880,15 +1944,18 @@ Threads 演算法爆款鐵則（務必遵守）：
   }
   if (!postText) {
     postText = picked.fallback;
+    followupReply = picked.defaultFollowup || '';
   }
   if (!includeUrlInText) {
     postText = postText.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
+    followupReply = followupReply.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
   }
   const smell = evaluateAiSmell(postText, bannedPhrases);
   return {
     topic_key: picked.key,
     topic_label: picked.label,
     post_text: postText,
+    followup_reply: followupReply,
     used_gemini: usedGemini,
     human_likeness_score: smell.human_likeness_score,
     ai_smell_warnings: smell.ai_smell_warnings,
@@ -1962,19 +2029,23 @@ async function generateReplyToOwnPostComment({ parentPostText, commentText, comm
   const persona = cfg.persona_config || {};
   const includeUrlInText = Boolean(persona.include_url_in_text);
   const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
+  const isPlusOne = /^\s*(?:\+\s*1|＋\s*1|1|想要|求連結|有興趣|想試用|請問|求)\s*[！!？?~～]*$/i.test(
+    String(commentText || '').trim()
+  );
 
-  const systemInstruction = `你是「班匠 ShiftCraft AI」(@shiftcrafttw) 的創辦人，現在有餐飲老闆或網友在你自己的 Threads 貼文底下留言，請用最親切、道地、真誠的台灣口語繁體中文回覆對方。
+  const systemInstruction = `你是「班匠 ShiftCraft AI」(@shiftcrafttw) 的創辦人（開過餐廳的老闆），現在有餐飲老闆或網友在你自己的 Threads 貼文底下留言，請用最親切、道地、真誠的台灣口語繁體中文回覆對方。
 規則：
 1. 直接回答對方的疑問或回應他的共鳴，字數 35～110 字，不用罐頭客服語氣（禁用：${bannedPhrases.join('、')}）。
-2. 產品資訊（視需要引用）：基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆提供 30 天免費試用（免綁卡）。
-3. ${
+2. 若對方是留「+1 / 想要 / 求連結」：熱情回應並告訴他「直接點我主頁簡介的連結進去就能用免費加班費試算器＆看 3 分鐘介紹（有 30 天免費試用免綁卡）」，順便問他目前店裡大概幾位夥伴、需不需要排班功能。
+3. 產品資訊（視需要引用）：基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆提供 30 天免費試用（免綁卡）；還有完全免費的餐飲加班費＆排班防勞檢試算器。
+4. ${
     includeUrlInText
-      ? '結尾自然附上介紹頁「shiftcraftai.com/intro」讓對方先看介紹再試用。'
-      : '不要直接貼網址（避免觸發 Threads 風控），改在結尾親切說「點我們主頁連結就能先看介紹跟免費試用 30 天，有問題隨時問我！」。'
+      ? '結尾自然附上介紹頁「shiftcraftai.com/intro」或免費計算機「shiftcraftai.com/calc」。'
+      : '不要直接貼網址（避免觸發 Threads 新號風控），一律親切引導對方「直接點我主頁連結」即可！'
   }`;
 
   const userPrompt = `我原本發的貼文：「${parentPostText || '班匠排班算薪分享'}」
-對方 (${commenterHandle || '網友'}) 的留言：「${commentText}」
+對方 (${commenterHandle || '網友'}) 的留言：「${commentText}」${isPlusOne ? '\n（提示：對方正在留 +1 索取免費計算機或 30 天試用！）' : ''}
 
 請直接輸出回覆文字本身，不要加引號或前綴。`;
 
@@ -1992,11 +2063,11 @@ async function generateReplyToOwnPostComment({ parentPostText, commentText, comm
     }
   }
   if (!draft) {
-    draft = `感謝留言！基本方案 $690/店/月（LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（含智慧排班防勞檢），兩個都有 30 天免費試用免綁卡，點我們主頁連結就能先看介紹，有問題隨時問我！`;
+    draft = isPlusOne
+      ? `感謝老闆留言！免費的餐飲加班費＆防勞檢計算機跟 3 分鐘介紹都在我們主頁簡介的連結裡，直接點進去就能免登入馬上用，系統也有 30 天免綁卡試用！好奇你們店裡目前大概幾位夥伴呢？`
+      : `感謝留言！基本方案 $690/店/月（LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（含智慧排班防勞檢），兩個都有 30 天免費試用免綁卡，點我們主頁連結就能先看介紹，有問題隨時問我！`;
   }
-  if (includeUrlInText && !/shiftcraftai\.com\/intro/i.test(draft)) {
-    draft = `${draft.replace(/[。！!]+$/, '')} shiftcraftai.com/intro`;
-  } else if (!includeUrlInText) {
+  if (!includeUrlInText) {
     draft = draft.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
   }
   const smell = evaluateAiSmell(draft, bannedPhrases);

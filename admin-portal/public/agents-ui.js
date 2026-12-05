@@ -591,9 +591,26 @@ function renderThreadsSubtab(el) {
 
   const mktCfg = agentsUiState.agents.find((a) => a.agent_key === 'marketing');
   const isAutoMode = mktCfg?.autonomy_mode === 'AUTO';
-  const originalDrafts = agentsUiState.tasks.filter(
-    (t) => t.agent_key === 'marketing' && t.task_type === 'THREADS_ORIGINAL_POST' && t.status === 'AWAITING_APPROVAL'
-  );
+  const originalDrafts = agentsUiState.tasks
+    .filter(
+      (t) =>
+        t.agent_key === 'marketing' &&
+        t.task_type === 'THREADS_ORIGINAL_POST' &&
+        ['AWAITING_APPROVAL', 'APPROVED'].includes(t.status)
+    )
+    .sort((a, b) => {
+      const ta = new Date(a.output_payload?.scheduled_for || a.created_at).getTime();
+      const tb = new Date(b.output_payload?.scheduled_for || b.created_at).getTime();
+      return ta - tb;
+    });
+  const pendingApprovalCount = originalDrafts.filter((t) => t.status === 'AWAITING_APPROVAL').length;
+  const scheduledCount = originalDrafts.filter((t) => t.status === 'APPROVED').length;
+  const toTwLocalInput = (iso) => {
+    if (!iso) return '';
+    const d = new Date(new Date(iso).getTime() + 8 * 3600 * 1000);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toISOString().slice(0, 16);
+  };
   const savedKeywords = mktCfg?.persona_config?.keywords || ['試營運', '新開幕', '誠徵夥伴', '徵工讀生'];
   const currentKwText =
     agentsUiState.patrolKeywordsInput !== undefined
@@ -612,13 +629,8 @@ function renderThreadsSubtab(el) {
           ${
             integ.threads_connected
               ? `<span class="badge badge-ok">已綁定 @${esc(integ.threads_username || integ.threads_user_id || 'Threads')}</span>
-                 ${integ.threads_expires_at ? `<span class="cell-sub" style="margin-left:6px;">Token 到期日：${fmtDate(integ.threads_expires_at)}</span>` : ''}`
+                 ${integ.threads_expires_at ? `<span class="cell-sub" style="margin-left:6px;">Token 到期日：${fmtDate(integ.threads_expires_at)}（到期前 14 天自動續期）</span>` : ''}`
               : `<span class="badge badge-warn">尚未綁定 Threads 帳號</span>`
-          }
-          ${
-            integ.serper_connected
-              ? `<span class="badge badge-ok" style="margin-left:6px;">Google 海巡引擎已就緒</span>`
-              : `<span class="badge badge-warn" style="margin-left:6px;">尚未填免費 Serper 搜尋 Key</span>`
           }
           ${
             integ.gemini_connected
@@ -628,16 +640,17 @@ function renderThreadsSubtab(el) {
         </div>
       </div>
       <div class="toolbar-group">
-        <button class="btn btn-sm ${integ.threads_connected && integ.serper_connected ? '' : 'btn-primary'}" id="btn-connect-threads">
-          ${integ.threads_connected ? '⚙️ 管理連線 / 搜尋引擎' : '🔗 綁定 Threads 帳號'}
+        <a class="btn btn-sm" href="https://shiftcraftai.com/calc" target="_blank" rel="noopener">🧮 免費加班費試算頁 ↗</a>
+        <a class="btn btn-sm" href="https://shiftcraftai.com/intro" target="_blank" rel="noopener">🌐 班匠介紹頁 ↗</a>
+        <button class="btn btn-sm ${integ.threads_connected ? '' : 'btn-primary'}" id="btn-connect-threads">
+          ${integ.threads_connected ? '⚙️ 管理連線' : '🔗 綁定 Threads 帳號'}
         </button>
         ${
           integ.threads_connected
-            ? `<button class="btn btn-sm" id="btn-new-threads-post">✍️ 手動發一篇 Threads</button>`
+            ? `<button class="btn btn-sm" id="btn-new-threads-post">✍️ 手動發一篇</button>`
             : ''
         }
-        <button class="btn btn-sm" id="btn-ingest-post">➕ 貼入 Threads 貼文分析</button>
-        <button class="btn btn-sm" id="btn-run-patrol-now">🔍 立即執行海巡掃描</button>
+        <button class="btn btn-sm" id="btn-ingest-post">➕ 貼入貼文神回覆</button>
       </div>
     </div>
 
@@ -645,8 +658,8 @@ function renderThreadsSubtab(el) {
       <div class="panel-body" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;">
         <div class="toolbar" style="margin:0;">
           <div>
-            <div style="font-weight:700;font-size:14px;">✨ 個人全自動主力：AI 原創爆款文 ＋ 自動回覆自家貼文留言（官方 API・免開公司）</div>
-            <div class="cell-sub">由 AI 產出台灣餐飲老闆最有共鳴的原創貼文直接發上 @${esc(integ.threads_username || 'shiftcrafttw')}，並自動偵測／回覆貼文底下的留言！</div>
+            <div style="font-weight:700;font-size:14px;">🚀 全自動 Threads 漲粉引擎：1樓衝流量 ＋ 2樓自動串文 ＋ 一週排程 ＋ 自動回「+1」（免 Meta 公司認證）</div>
+            <div class="cell-sub">每週花 2 分鐘審核 7 篇草稿排進台灣餐飲黃金時段（22:00／14:30），AI 準點發 1樓+2樓 串文並自動回覆留言！</div>
           </div>
           <div class="toolbar-group">
             <button class="btn btn-sm ${isAutoMode ? 'btn-primary' : ''}" id="btn-toggle-mkt-autonomy" title="切換初期審核模式或後期全自動模式">
@@ -656,43 +669,79 @@ function renderThreadsSubtab(el) {
         </div>
 
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-          <span class="cell-sub">一鍵選爆款文體（主文零網址防限流）：</span>
+          <span class="cell-sub">一鍵產 1 篇爆款（主文零網址防限流）：</span>
+          <button class="btn btn-sm" data-orig-preset="FREE_CALC_MAGNET">🧮 免費計算機+1誘餌</button>
           <button class="btn btn-sm" data-orig-preset="OWNER_DEBATE_HOOK">🔥 提問衝流量</button>
           <button class="btn btn-sm" data-orig-preset="LABOR_LAW_SAVE_GUIDE">📋 防勞檢乾貨</button>
           <button class="btn btn-sm" data-orig-preset="COMMENT_PLUS_ONE_TRIAL">🎁 留言+1導試用</button>
           <button class="btn btn-sm" data-orig-preset="FOUNDER_STORY_REAL">🛠️ 老闆創業故事</button>
         </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:var(--bg-subtle,#f8fafc);border-radius:10px;border:1px solid var(--border);">
+          <strong style="font-size:13px;">📅 一週自動排程：</strong>
+          <select id="weekly-prime-time" class="select select-inline" style="height:32px;font-size:12px;">
+            <option value="22:00">每日 22:00（餐廳打烊滑脆黃金時段・推薦）</option>
+            <option value="14:30">每日 14:30（下午空班休息時段）</option>
+            <option value="10:30">每日 10:30（開店備料前時段）</option>
+          </select>
+          <button class="btn btn-primary btn-sm" id="btn-gen-weekly-plan">📅 AI 一鍵生成未來 7 天排程</button>
+          ${
+            pendingApprovalCount
+              ? `<button class="btn btn-sm" id="btn-approve-all-orig">✅ 一鍵核准全部待審排程（${pendingApprovalCount} 篇）</button>`
+              : ''
+          }
+          <button class="btn btn-sm" id="btn-sync-own-comments">💬 掃描留言（+1 自動回覆）</button>
+          <button class="btn btn-sm" id="btn-run-autopilot-now" title="檢查到期排程並掃描回覆自家留言">⚡ 立刻執行一次巡航</button>
+        </div>
+
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="orig-post-topic" class="input" style="flex:1;min-width:200px;" placeholder="留空由 AI 自動混搭 4 種漲粉文體（或點上方文體／自訂主題）" />
-          <button class="btn btn-primary btn-sm" id="btn-gen-original-posts">✨ AI 產出 3 篇爆款草稿</button>
-          <button class="btn btn-sm" id="btn-sync-own-comments">💬 掃描 @${esc(integ.threads_username || 'shiftcrafttw')} 貼文留言</button>
-          <button class="btn btn-sm" id="btn-run-autopilot-now" title="立刻執行一次：同步自家留言並發布一篇原創貼文">⚡ 執行一次全自動巡航</button>
+          <input id="orig-post-topic" class="input" style="flex:1;min-width:200px;" placeholder="想針對特定主題發文？直接輸入（如：飲料店尖峰排班、端午國定假日雙倍薪）" />
+          <button class="btn btn-sm" id="btn-gen-original-posts">✨ 依自訂主題產出 3 篇草稿</button>
         </div>
 
         ${
           originalDrafts.length
             ? `<div style="display:flex;flex-direction:column;gap:10px;margin-top:4px;">
-                <div style="font-size:12px;font-weight:700;color:var(--accent);">📝 待老闆審核的原創貼文草稿（共 ${originalDrafts.length} 篇，可微調後一鍵官方 API 發布）</div>
+                <div class="toolbar" style="margin:0;">
+                  <div style="font-size:12px;font-weight:700;color:var(--accent);">
+                    📝 內容排程與草稿佇列（待審核 ${pendingApprovalCount} 篇 · ⏰ 已排程待自動發布 ${scheduledCount} 篇）
+                  </div>
+                </div>
                 ${originalDrafts
                   .map((d) => {
                     const out = d.output_payload || {};
                     const score = out.human_likeness_score || 95;
+                    const isScheduled = d.status === 'APPROVED';
+                    const twLocalVal = toTwLocalInput(out.scheduled_for);
                     return `
-                      <div class="task-card" data-orig-draft="${esc(d.id)}" style="margin:0;background:var(--bg-subtle,#f8fafc);">
-                        <div class="toolbar" style="margin-bottom:6px;">
+                      <div class="task-card" data-orig-draft="${esc(d.id)}" style="margin:0;background:${
+                        isScheduled ? '#f0fdf4' : 'var(--bg-subtle,#f8fafc)'
+                      };border-color:${isScheduled ? 'rgba(22,101,52,0.28)' : 'var(--border)'};">
+                        <div class="toolbar" style="margin-bottom:8px;">
                           <div class="toolbar-group">
-                            <span class="badge badge-info">原創貼文草稿</span>
+                            ${
+                              isScheduled
+                                ? `<span class="badge badge-ok">⏰ 已排程自動發文</span>`
+                                : `<span class="badge badge-warn">待老闆審核</span>`
+                            }
                             <span style="font-weight:600;font-size:13px;">${esc(out.topic_label || d.title)}</span>
-                            <span class="badge badge-ok">台灣真人感 ${score}/100</span>
+                            <span class="badge badge-info">台灣真人感 ${score}/100</span>
                           </div>
-                          <span class="cell-sub">${fmtDateTime(d.created_at)}</span>
+                          <div class="toolbar-group">
+                            <span class="cell-sub">預定發布(台灣時間)：</span>
+                            <input type="datetime-local" class="input input-inline orig-sched-input" style="height:28px;font-size:12px;padding:0 8px;" value="${esc(twLocalVal)}" />
+                          </div>
                         </div>
+                        <div style="font-size:12px;font-weight:600;margin-bottom:4px;color:var(--ink-2);">1 樓主文（零網址衝演算法觸及）：</div>
                         <textarea class="textarea orig-post-textarea" rows="5" style="margin-bottom:8px;">${esc(out.post_text || '')}</textarea>
+                        <div style="font-size:12px;font-weight:600;margin-bottom:4px;color:var(--ink-2);">2 樓自動接話自回覆（發完 1 樓 3 秒後自動接續留言導流，留空則不發 2 樓）：</div>
+                        <textarea class="textarea orig-followup-textarea" rows="2" style="margin-bottom:8px;" placeholder="例：補充一下，免費計算機跟 3 分鐘介紹放在我主頁連結裡，需要的老闆歡迎自取！">${esc(out.followup_reply || '')}</textarea>
                         <div class="toolbar" style="margin:0;">
-                          <span class="cell-sub">核准後將直接透過 Meta 官方 API 發布至 @${esc(integ.threads_username || 'shiftcrafttw')}</span>
+                          <span class="cell-sub">官方 API 直接發布至 @${esc(integ.threads_username || 'shiftcrafttw')}（含 1樓＋2樓 串文）</span>
                           <div class="toolbar-group">
                             <button class="btn btn-sm btn-ghost orig-skip-btn">略過</button>
-                            <button class="btn btn-sm btn-primary orig-publish-btn">🚀 核准並直接發上 Threads</button>
+                            <button class="btn btn-sm orig-schedule-btn">${isScheduled ? '💾 更新排程內容' : '⏰ 核准並排入自動發文'}</button>
+                            <button class="btn btn-sm btn-primary orig-publish-btn">🚀 立刻發上 Threads</button>
                           </div>
                         </div>
                       </div>
@@ -700,7 +749,7 @@ function renderThreadsSubtab(el) {
                   })
                   .join('')}
               </div>`
-            : `<div class="cell-sub" style="padding:4px 0;">目前沒有待審核的原創草稿，點上方「✨ AI 產出 3 篇原創草稿」即可馬上生成本週貼文！</div>`
+            : `<div class="cell-sub" style="padding:4px 0;">目前沒有排程草稿，點上方「📅 AI 一鍵生成未來 7 天排程」馬上幫你排滿整週爆款貼文！</div>`
         }
       </div>
     </div>
@@ -806,6 +855,43 @@ function renderThreadsSubtab(el) {
     };
   });
 
+  document.getElementById('btn-gen-weekly-plan').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const origLabel = btn.textContent;
+    const timeVal = document.getElementById('weekly-prime-time').value || '22:00';
+    const [hh, mm] = timeVal.split(':').map((n) => Number(n || 0));
+    btn.disabled = true;
+    btn.textContent = 'AI 生成 7 天排程中（約 8 秒）…';
+    try {
+      const res = await api('/api/v1/agents/marketing/weekly-plan/generate', {
+        method: 'POST',
+        body: JSON.stringify({ hour_tw: hh, minute_tw: mm }),
+      });
+      showToast(`📅 已生成未來 7 天爆款排程（共 ${(res.tasks || []).length} 篇，每日台灣時間 ${timeVal}），確認後點「一鍵核准」即可自動發！`);
+      await loadAgentsHub('threads');
+    } catch (err) {
+      showToast(err.message);
+      btn.disabled = false;
+      btn.textContent = origLabel;
+    }
+  };
+
+  const approveAllBtn = document.getElementById('btn-approve-all-orig');
+  if (approveAllBtn) {
+    approveAllBtn.onclick = async () => {
+      approveAllBtn.disabled = true;
+      approveAllBtn.textContent = '排程核准中…';
+      try {
+        const res = await api('/api/v1/agents/marketing/original-posts/approve-all', { method: 'POST' });
+        showToast(`✅ 已核准 ${res.approved_count || 0} 篇排程貼文！時間一到 AI 將自動發布 1樓＋2樓 串文！`);
+        await loadAgentsHub('threads');
+      } catch (err) {
+        showToast(err.message);
+        approveAllBtn.disabled = false;
+      }
+    };
+  }
+
   document.getElementById('btn-gen-original-posts').onclick = async (e) => {
     const btn = e.currentTarget;
     const topic = document.getElementById('orig-post-topic').value.trim();
@@ -816,12 +902,12 @@ function renderThreadsSubtab(el) {
         method: 'POST',
         body: JSON.stringify({ count: 3, topic }),
       });
-      showToast(`✨ 已產出 ${(res.tasks || []).length} 篇台灣餐飲爆款貼文草稿，可微調後一鍵發上 Threads！`);
+      showToast(`✨ 已產出 ${(res.tasks || []).length} 篇台灣餐飲爆款貼文草稿（含 1樓＋2樓串文）！`);
       await loadAgentsHub('threads');
     } catch (err) {
       showToast(err.message);
       btn.disabled = false;
-      btn.textContent = '✨ AI 產出 3 篇爆款草稿';
+      btn.textContent = '✨ 依自訂主題產出 3 篇草稿';
     }
   };
 
@@ -857,13 +943,14 @@ function renderThreadsSubtab(el) {
         body: JSON.stringify({ publish_original_now: isAutoMode }),
       });
       const parts = [];
-      if (res.published_post) parts.push('已透過官方 API 自動發布 1 篇原創貼文');
+      if (res.token_refreshed) parts.push('已自動續期 60 天 Token');
+      if (res.published_post) parts.push('已透過官方 API 發布 1 篇貼文（含 2 樓串文）');
       if (res.comments?.auto_replied) parts.push(`自動回覆 ${res.comments.auto_replied} 則留言`);
       else if (res.comments?.new_comments) parts.push(`抓到 ${res.comments.new_comments} 則新留言待審核`);
       showToast(
         parts.length
           ? `⚡ 巡航完成：${parts.join('、')}！`
-          : '⚡ 巡航完成：目前沒有新留言；切到「全自動模式」後按巡航會自動發布原創貼文！'
+          : '⚡ 巡航完成：目前沒有到期排程或新留言！'
       );
       await loadAgentsHub('threads');
     } catch (err) {
@@ -873,26 +960,62 @@ function renderThreadsSubtab(el) {
     }
   };
 
+  const fromTwLocalInput = (val) => {
+    if (!val) return '';
+    // Treat datetime-local string as Asia/Taipei (+08:00)
+    const dt = new Date(`${val}:00+08:00`);
+    return Number.isNaN(dt.getTime()) ? '' : dt.toISOString();
+  };
+
   el.querySelectorAll('[data-orig-draft]').forEach((card) => {
     const taskId = card.dataset.origDraft;
     const ta = card.querySelector('.orig-post-textarea');
+    const followTa = card.querySelector('.orig-followup-textarea');
+    const schedInput = card.querySelector('.orig-sched-input');
+    const schedBtn = card.querySelector('.orig-schedule-btn');
     const pubBtn = card.querySelector('.orig-publish-btn');
     const skipBtn = card.querySelector('.orig-skip-btn');
+
+    if (schedBtn) {
+      schedBtn.onclick = async () => {
+        schedBtn.disabled = true;
+        try {
+          await api(`/api/v1/agents/marketing/original-posts/${encodeURIComponent(taskId)}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              post_text: ta.value,
+              followup_reply: followTa ? followTa.value : '',
+              scheduled_for: schedInput ? fromTwLocalInput(schedInput.value) : '',
+              status: 'APPROVED',
+            }),
+          });
+          showToast('⏰ 已儲存並排入自動發文佇列！時間到 AI 將自動發布 1樓＋2樓 串文！');
+          await loadAgentsHub('threads');
+        } catch (err) {
+          showToast(err.message);
+          schedBtn.disabled = false;
+        }
+      };
+    }
+
     if (pubBtn) {
       pubBtn.onclick = async () => {
         pubBtn.disabled = true;
-        pubBtn.textContent = '發布至 Threads 中…';
+        pubBtn.textContent = '發布 1樓+2樓 中…';
         try {
-          await api(`/api/v1/agents/marketing/original-posts/${encodeURIComponent(taskId)}/publish`, {
+          const res = await api(`/api/v1/agents/marketing/original-posts/${encodeURIComponent(taskId)}/publish`, {
             method: 'POST',
-            body: JSON.stringify({ post_text: ta.value }),
+            body: JSON.stringify({
+              post_text: ta.value,
+              followup_reply: followTa ? followTa.value : '',
+            }),
           });
-          showToast('🚀 已透過官方 API 成功發布原創貼文到 Threads！');
+          showToast(res?.publish?.message || '🚀 已透過官方 API 成功發布原創貼文到 Threads！');
           await loadAgentsHub('threads');
         } catch (err) {
           showToast(err.message);
           pubBtn.disabled = false;
-          pubBtn.textContent = '🚀 核准並直接發上 Threads';
+          pubBtn.textContent = '🚀 立刻發上 Threads';
         }
       };
     }
@@ -902,7 +1025,7 @@ function renderThreadsSubtab(el) {
           method: 'PATCH',
           body: JSON.stringify({ status: 'REJECTED' }),
         });
-        showToast('已略過此篇原創草稿');
+        showToast('已略過此篇草稿');
         await loadAgentsHub('threads');
       };
     }
@@ -935,7 +1058,8 @@ function renderThreadsSubtab(el) {
     agentsUiState.patrolLimit = limVal;
     triggerThreadsPatrol(kwVal, trVal, limVal);
   };
-  document.getElementById('btn-run-patrol-now').onclick = runWithControls;
+  const runPatrolNowBtn = document.getElementById('btn-run-patrol-now');
+  if (runPatrolNowBtn) runPatrolNowBtn.onclick = runWithControls;
   document.getElementById('btn-patrol-with-kw').onclick = runWithControls;
   document.getElementById('btn-save-default-kw').onclick = async () => {
     const kwVal = document.getElementById('patrol-kw-input').value.trim();

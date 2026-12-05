@@ -1616,10 +1616,67 @@ app.post('/api/v1/integrations/threads/post', async (req, res) => {
   }
 });
 
-// ==================== PERSONAL FULL-AUTO THREADS ENGINE (ORIGINAL POSTS + OWN COMMENTS) ====================
+// ==================== PERSONAL FULL-AUTO THREADS ENGINE (WEEKLY SCHEDULE + 1F/2F CHAIN + OWN COMMENTS) ====================
+function buildTaiwanScheduledIso(dayOffset = 0, hourTW = 22, minuteTW = 0) {
+  // Compute target date/time in Asia/Taipei (UTC+8) and return UTC ISO string
+  const nowUtcMs = Date.now();
+  const twOffsetMs = 8 * 3600 * 1000;
+  const twNow = new Date(nowUtcMs + twOffsetMs);
+  const targetTwMs = Date.UTC(
+    twNow.getUTCFullYear(),
+    twNow.getUTCMonth(),
+    twNow.getUTCDate() + dayOffset,
+    hourTW,
+    minuteTW,
+    0
+  );
+  let targetUtcMs = targetTwMs - twOffsetMs;
+  // If dayOffset === 0 and today's slot already passed, push to tomorrow
+  if (dayOffset === 0 && targetUtcMs <= nowUtcMs + 5 * 60 * 1000) {
+    targetUtcMs += 24 * 3600 * 1000;
+  }
+  return new Date(targetUtcMs).toISOString();
+}
+
+async function maybeAutoRefreshThreadsToken(marketingCfg) {
+  try {
+    const auth = resolveThreadsAuth(marketingCfg);
+    if (!auth.connected || !auth.access_token || !auth.expires_at) return false;
+    const msLeft = new Date(auth.expires_at).getTime() - Date.now();
+    // Auto-refresh when fewer than 14 days remain on the 60-day token
+    if (Number.isFinite(msLeft) && msLeft > 0 && msLeft < 14 * 86400000) {
+      const refreshed = await refreshThreadsLongLivedToken(auth.access_token);
+      const saved = marketingCfg?.persona_config?.threads_auth || {};
+      await store.updateAgentConfig('marketing', {
+        persona_config: {
+          ...(marketingCfg?.persona_config || {}),
+          threads_auth: {
+            ...saved,
+            access_token: refreshed.access_token,
+            expires_at: refreshed.expires_at,
+            refreshed_at: new Date().toISOString(),
+          },
+        },
+      });
+      await store.addAuditLog({
+        actor_type: 'ai-agent',
+        actor_name: 'Marketing-Agent',
+        action: 'marketing.threads.token_auto_refresh',
+        target: `@${auth.username || 'shiftcrafttw'}`,
+        summary: `已自動續期 60 天 Threads Token（新到期日：${refreshed.expires_at.slice(0, 10)}）`,
+        payload: { expires_at: refreshed.expires_at },
+      });
+      return true;
+    }
+  } catch (err) {
+    console.warn('[AutoRefresh Threads Token] warning:', err.message);
+  }
+  return false;
+}
+
 app.post('/api/v1/agents/marketing/original-posts/generate', async (req, res) => {
   try {
-    const count = Math.min(5, Math.max(1, Number(req.body?.count || 3)));
+    const count = Math.min(7, Math.max(1, Number(req.body?.count || 3)));
     const customTopic = String(req.body?.topic || '').trim();
     const marketingCfg = await store.getAgentConfig('marketing');
 
@@ -1628,18 +1685,20 @@ app.post('/api/v1/agents/marketing/original-posts/generate', async (req, res) =>
       : [...ORIGINAL_POST_TOPICS]
           .sort(() => Math.random() - 0.5)
           .slice(0, count)
-          .map((t) => t.label);
+          .map((t) => t.key);
 
     const drafts = await Promise.all(
-      topicsToUse.map((tp) => generateOriginalThreadsPost({ topic: customTopic ? customTopic : tp, agentConfig: marketingCfg }))
+      topicsToUse.map((tp) => generateOriginalThreadsPost({ topic: tp, agentConfig: marketingCfg }))
     );
 
     const createdTasks = [];
-    for (const d of drafts) {
+    for (let idx = 0; idx < drafts.length; idx++) {
+      const d = drafts[idx];
+      const scheduledFor = buildTaiwanScheduledIso(idx, 22, 0);
       const task = await store.createAgentTask({
         agent_key: 'marketing',
         task_type: 'THREADS_ORIGINAL_POST',
-        title: `原創貼文草稿：${d.topic_label}`,
+        title: `爆款貼文草稿：${d.topic_label}`,
         description: d.post_text.slice(0, 120),
         priority: 'MEDIUM',
         status: 'AWAITING_APPROVAL',
@@ -1647,11 +1706,13 @@ app.post('/api/v1/agents/marketing/original-posts/generate', async (req, res) =>
         input_payload: { topic: d.topic_label },
         output_payload: {
           post_text: d.post_text,
+          followup_reply: d.followup_reply || '',
           topic_label: d.topic_label,
+          scheduled_for: scheduledFor,
           human_likeness_score: d.human_likeness_score,
           ai_smell_warnings: d.ai_smell_warnings,
           used_gemini: d.used_gemini,
-          summary: `已產出台灣餐飲原創貼文草稿（真人感 ${d.human_likeness_score}/100），核准後將直接透過官方 API 發上 @shiftcrafttw。`,
+          summary: `已產出 1樓＋2樓 台灣餐飲爆款草稿（真人感 ${d.human_likeness_score}/100），可立刻發布或核准排程自動發上 @shiftcrafttw。`,
         },
         created_by: req.actor.type === 'ai-agent' ? `ai-agent:${req.actor.name}` : 'admin',
       });
@@ -1663,7 +1724,7 @@ app.post('/api/v1/agents/marketing/original-posts/generate', async (req, res) =>
       actor_name: 'Marketing-Agent',
       action: 'marketing.original_posts.generate',
       target: '@shiftcrafttw',
-      summary: `行銷 Agent 已產出 ${createdTasks.length} 篇 Threads 台灣餐飲原創貼文草稿`,
+      summary: `行銷 Agent 已產出 ${createdTasks.length} 篇 Threads 台灣餐飲爆款草稿（含 1樓＋2樓串文）`,
       payload: { count: createdTasks.length, topics: topicsToUse },
     });
 
@@ -1673,25 +1734,154 @@ app.post('/api/v1/agents/marketing/original-posts/generate', async (req, res) =>
   }
 });
 
+app.post('/api/v1/agents/marketing/weekly-plan/generate', async (req, res) => {
+  try {
+    const primeHour = Number(req.body?.hour_tw || 22);
+    const primeMinute = Number(req.body?.minute_tw || 0);
+    const marketingCfg = await store.getAgentConfig('marketing');
+
+    // Optimal 7-day growth cadence for Taiwan F&B owners:
+    // Day 0: Free calc +1 magnet, Day 1: Debate hook, Day 2: Labor law save guide,
+    // Day 3: Founder story, Day 4: +1 Trial, Day 5: Debate hook, Day 6: Free calc +1 magnet
+    const cadenceKeys = [
+      'FREE_CALC_MAGNET',
+      'OWNER_DEBATE_HOOK',
+      'LABOR_LAW_SAVE_GUIDE',
+      'FOUNDER_STORY_REAL',
+      'COMMENT_PLUS_ONE_TRIAL',
+      'OWNER_DEBATE_HOOK',
+      'FREE_CALC_MAGNET',
+    ];
+
+    // Generate in two parallel batches (4 + 3) to keep Gemini fast & well within rate limits
+    const firstBatch = await Promise.all(
+      cadenceKeys.slice(0, 4).map((k) => generateOriginalThreadsPost({ topic: k, agentConfig: marketingCfg }))
+    );
+    const secondBatch = await Promise.all(
+      cadenceKeys.slice(4).map((k) => generateOriginalThreadsPost({ topic: k, agentConfig: marketingCfg }))
+    );
+    const allDrafts = [...firstBatch, ...secondBatch];
+
+    const createdTasks = [];
+    for (let i = 0; i < allDrafts.length; i++) {
+      const d = allDrafts[i];
+      const scheduledFor = buildTaiwanScheduledIso(i, primeHour, primeMinute);
+      const task = await store.createAgentTask({
+        agent_key: 'marketing',
+        task_type: 'THREADS_ORIGINAL_POST',
+        title: `一週排程 Day ${i + 1}：${d.topic_label}`,
+        description: d.post_text.slice(0, 120),
+        priority: 'MEDIUM',
+        status: 'AWAITING_APPROVAL',
+        source_type: 'WEEKLY_PLAN',
+        input_payload: { topic: d.topic_label, day_index: i + 1 },
+        output_payload: {
+          post_text: d.post_text,
+          followup_reply: d.followup_reply || '',
+          topic_label: d.topic_label,
+          scheduled_for: scheduledFor,
+          human_likeness_score: d.human_likeness_score,
+          ai_smell_warnings: d.ai_smell_warnings,
+          used_gemini: d.used_gemini,
+          summary: `一週排程第 ${i + 1} 天（預定台灣時間 ${String(primeHour).padStart(2, '0')}:${String(primeMinute).padStart(2, '0')} 自動發布）`,
+        },
+        created_by: req.actor.type === 'ai-agent' ? `ai-agent:${req.actor.name}` : 'admin',
+      });
+      createdTasks.push(task);
+    }
+
+    await store.addAuditLog({
+      actor_type: 'ai-agent',
+      actor_name: 'Marketing-Agent',
+      action: 'marketing.weekly_plan.generate',
+      target: '@shiftcrafttw',
+      summary: `已生成未來 7 天 Threads 爆款排程（共 7 篇，每日台灣時間 ${String(primeHour).padStart(2, '0')}:${String(primeMinute).padStart(2, '0')} 黃金時段）`,
+      payload: { count: createdTasks.length, primeHour, primeMinute },
+    });
+
+    res.status(201).json({ tasks: createdTasks });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/v1/agents/marketing/original-posts/:id', async (req, res) => {
+  try {
+    const task = await store.getAgentTask(req.params.id);
+    if (!task) return res.status(404).json({ error: '找不到此原創貼文草稿' });
+
+    const body = req.body || {};
+    const nextOut = { ...(task.output_payload || {}) };
+    if (body.post_text !== undefined) nextOut.post_text = String(body.post_text).trim();
+    if (body.followup_reply !== undefined) nextOut.followup_reply = String(body.followup_reply).trim();
+    if (body.scheduled_for !== undefined) nextOut.scheduled_for = String(body.scheduled_for).trim();
+
+    const patch = { output_payload: nextOut };
+    if (body.status) patch.status = body.status;
+    if (nextOut.post_text) patch.description = nextOut.post_text.slice(0, 120);
+
+    const updated = await store.updateAgentTask(task.id, patch);
+    res.json({ task: updated });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+app.post('/api/v1/agents/marketing/original-posts/approve-all', async (req, res) => {
+  try {
+    const tasks = await store.listAgentTasks({ agent_key: 'marketing', limit: 60 });
+    const pending = tasks.filter(
+      (t) => t.task_type === 'THREADS_ORIGINAL_POST' && t.status === 'AWAITING_APPROVAL' && t.output_payload?.post_text
+    );
+    const updatedList = [];
+    for (let i = 0; i < pending.length; i++) {
+      const t = pending[i];
+      const scheduledFor = t.output_payload?.scheduled_for || buildTaiwanScheduledIso(i, 22, 0);
+      const u = await store.updateAgentTask(t.id, {
+        status: 'APPROVED',
+        output_payload: {
+          ...(t.output_payload || {}),
+          scheduled_for: scheduledFor,
+        },
+      });
+      updatedList.push(u);
+    }
+    await store.addAuditLog({
+      actor_type: req.actor.type,
+      actor_name: req.actor.name,
+      action: 'marketing.original_posts.approve_all',
+      target: '@shiftcrafttw',
+      summary: `老闆已一鍵核准 ${updatedList.length} 篇排程貼文進入自動發布佇列`,
+      payload: { count: updatedList.length },
+    });
+    res.json({ approved_count: updatedList.length, tasks: updatedList });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.post('/api/v1/agents/marketing/original-posts/:id/publish', async (req, res) => {
   try {
     const task = await store.getAgentTask(req.params.id);
     if (!task) return res.status(404).json({ error: '找不到此原創貼文草稿' });
 
-    const text = String(req.body?.post_text || task.output_payload?.post_text || '').trim();
+    const text = String(req.body?.post_text ?? task.output_payload?.post_text ?? '').trim();
+    const followupReply = String(req.body?.followup_reply ?? task.output_payload?.followup_reply ?? '').trim();
     if (!text) return res.status(400).json({ error: '貼文內容不可為空' });
 
     const marketingCfg = await store.getAgentConfig('marketing');
-    const pub = await publishThreadsNewPost({ text, agentConfig: marketingCfg });
+    const pub = await publishThreadsNewPost({ text, followupReply, agentConfig: marketingCfg });
 
     const updated = await store.updateAgentTask(task.id, {
       status: 'COMPLETED',
       output_payload: {
         ...(task.output_payload || {}),
         post_text: text,
+        followup_reply: followupReply,
         published_post_id: pub.published_post_id,
+        published_followup_id: pub.published_followup_id || '',
         published_at: new Date().toISOString(),
-        summary: `已透過 @${pub.username || 'shiftcrafttw'} 官方 API 成功發布原創貼文！`,
+        summary: pub.message,
       },
     });
 
@@ -1700,8 +1890,12 @@ app.post('/api/v1/agents/marketing/original-posts/:id/publish', async (req, res)
       actor_name: req.actor.name,
       action: 'marketing.original_post.publish',
       target: `@${pub.username || 'shiftcrafttw'}`,
-      summary: `已核准並透過官方 API 發布原創貼文：${text.slice(0, 48)}`,
-      payload: { task_id: task.id, published_post_id: pub.published_post_id },
+      summary: `已核准並透過官方 API 發布原創貼文${pub.published_followup_id ? '（含 2 樓串文）' : ''}：${text.slice(0, 44)}`,
+      payload: {
+        task_id: task.id,
+        published_post_id: pub.published_post_id,
+        published_followup_id: pub.published_followup_id || '',
+      },
     });
 
     res.json({ task: updated, publish: pub });
@@ -1811,59 +2005,145 @@ app.post('/api/v1/agents/marketing/own-comments/sync', async (req, res) => {
   }
 });
 
+async function runMarketingAutopilotTick({ actor, publishOriginalNow = false }) {
+  let marketingCfg = await store.getAgentConfig('marketing');
+  const auth = resolveThreadsAuth(marketingCfg);
+  if (!auth.connected) {
+    return {
+      ok: false,
+      skipped: true,
+      reason: '尚未綁定 Threads 帳號',
+    };
+  }
+
+  // 1. Auto-refresh 60-day token if < 14 days remaining
+  const tokenRefreshed = await maybeAutoRefreshThreadsToken(marketingCfg);
+  if (tokenRefreshed) {
+    marketingCfg = await store.getAgentConfig('marketing');
+  }
+
+  const isAuto = marketingCfg?.autonomy_mode === 'AUTO';
+
+  // 2. Sync & reply to comments on @shiftcrafttw's own posts
+  const commentsRes = await runSyncOwnThreadsComments({ actor, forceAutoReply: isAuto });
+
+  // 3. Check for due APPROVED scheduled posts first (works in both SUPERVISED & AUTO modes!)
+  const mktTasks = await store.listAgentTasks({ agent_key: 'marketing', limit: 60 });
+  const nowMs = Date.now();
+  const dueApproved = mktTasks
+    .filter((t) => {
+      if (t.task_type !== 'THREADS_ORIGINAL_POST' || t.status !== 'APPROVED') return false;
+      if (!t.output_payload?.post_text) return false;
+      const schedMs = t.output_payload?.scheduled_for ? new Date(t.output_payload.scheduled_for).getTime() : 0;
+      return !schedMs || schedMs <= nowMs;
+    })
+    .sort(
+      (a, b) =>
+        new Date(a.output_payload?.scheduled_for || a.created_at).getTime() -
+        new Date(b.output_payload?.scheduled_for || b.created_at).getTime()
+    )[0];
+
+  let autoPublishedPost = null;
+  let targetTask = dueApproved || null;
+
+  // If no scheduled post is due, check if manual immediate trigger or AUTO daily fallback should publish
+  if (!targetTask && publishOriginalNow) {
+    targetTask =
+      mktTasks.find(
+        (t) =>
+          t.task_type === 'THREADS_ORIGINAL_POST' &&
+          ['APPROVED', 'AWAITING_APPROVAL'].includes(t.status) &&
+          t.output_payload?.post_text
+      ) || null;
+
+    if (!targetTask) {
+      const fresh = await generateOriginalThreadsPost({ agentConfig: marketingCfg });
+      targetTask = await store.createAgentTask({
+        agent_key: 'marketing',
+        task_type: 'THREADS_ORIGINAL_POST',
+        title: `全自動原創發文：${fresh.topic_label}`,
+        description: fresh.post_text.slice(0, 120),
+        priority: 'MEDIUM',
+        status: 'IN_PROGRESS',
+        source_type: 'AUTOPILOT',
+        output_payload: {
+          post_text: fresh.post_text,
+          followup_reply: fresh.followup_reply || '',
+          topic_label: fresh.topic_label,
+        },
+        created_by: 'ai-agent:Marketing-Agent',
+      });
+    }
+  } else if (!targetTask && isAuto) {
+    // In AUTO mode without any remaining APPROVED queue, auto-publish at most 1 fresh post per 22 hours at TW prime time (14:00-23:59 TW)
+    const twHour = new Date(nowMs + 8 * 3600 * 1000).getUTCHours();
+    const hasFutureApproved = mktTasks.some(
+      (t) => t.task_type === 'THREADS_ORIGINAL_POST' && t.status === 'APPROVED'
+    );
+    const recentCompleted = mktTasks.find((t) => {
+      if (t.task_type !== 'THREADS_ORIGINAL_POST' || t.status !== 'COMPLETED') return false;
+      const pubTime = new Date(t.output_payload?.published_at || t.updated_at).getTime();
+      return nowMs - pubTime < 22 * 3600 * 1000;
+    });
+    if (!hasFutureApproved && !recentCompleted && twHour >= 14 && twHour <= 23) {
+      const fresh = await generateOriginalThreadsPost({ agentConfig: marketingCfg });
+      targetTask = await store.createAgentTask({
+        agent_key: 'marketing',
+        task_type: 'THREADS_ORIGINAL_POST',
+        title: `全自動每日發文：${fresh.topic_label}`,
+        description: fresh.post_text.slice(0, 120),
+        priority: 'MEDIUM',
+        status: 'IN_PROGRESS',
+        source_type: 'AUTOPILOT',
+        output_payload: {
+          post_text: fresh.post_text,
+          followup_reply: fresh.followup_reply || '',
+          topic_label: fresh.topic_label,
+        },
+        created_by: 'ai-agent:Marketing-Agent',
+      });
+    }
+  }
+
+  if (targetTask) {
+    const textToPublish = targetTask.output_payload.post_text;
+    const followupToPublish = targetTask.output_payload.followup_reply || '';
+    const pub = await publishThreadsNewPost({
+      text: textToPublish,
+      followupReply: followupToPublish,
+      agentConfig: marketingCfg,
+    });
+    await store.updateAgentTask(targetTask.id, {
+      status: 'COMPLETED',
+      output_payload: {
+        ...(targetTask.output_payload || {}),
+        post_text: textToPublish,
+        followup_reply: followupToPublish,
+        published_post_id: pub.published_post_id,
+        published_followup_id: pub.published_followup_id || '',
+        published_at: new Date().toISOString(),
+        summary: pub.message,
+      },
+    });
+    autoPublishedPost = { task_id: targetTask.id, ...pub, text: textToPublish };
+  }
+
+  return {
+    ok: true,
+    autonomy_mode: marketingCfg?.autonomy_mode || 'SUPERVISED',
+    token_refreshed: tokenRefreshed,
+    comments: commentsRes,
+    published_post: autoPublishedPost,
+  };
+}
+
 app.post('/api/v1/agents/marketing/autopilot/run', async (req, res) => {
   try {
-    const marketingCfg = await store.getAgentConfig('marketing');
-    const isAuto = marketingCfg?.autonomy_mode === 'AUTO';
-    const commentsRes = await runSyncOwnThreadsComments({ actor: req.actor, forceAutoReply: isAuto });
-
-    let autoPublishedPost = null;
-    if (isAuto || req.body?.publish_original_now) {
-      // Check if there is an approved/queued original post draft first; otherwise generate a fresh one
-      const mktTasks = await store.listAgentTasks({ agent_key: 'marketing', limit: 30 });
-      const pendingDraft = mktTasks.find(
-        (t) => t.task_type === 'THREADS_ORIGINAL_POST' && t.status === 'AWAITING_APPROVAL' && t.output_payload?.post_text
-      );
-      let textToPublish = pendingDraft?.output_payload?.post_text || '';
-      let targetTaskId = pendingDraft?.id || '';
-
-      if (!textToPublish) {
-        const fresh = await generateOriginalThreadsPost({ agentConfig: marketingCfg });
-        textToPublish = fresh.post_text;
-        const created = await store.createAgentTask({
-          agent_key: 'marketing',
-          task_type: 'THREADS_ORIGINAL_POST',
-          title: `全自動原創發文：${fresh.topic_label}`,
-          description: fresh.post_text.slice(0, 120),
-          priority: 'MEDIUM',
-          status: 'IN_PROGRESS',
-          source_type: 'AUTOPILOT',
-          output_payload: { post_text: fresh.post_text, topic_label: fresh.topic_label },
-          created_by: 'ai-agent:Marketing-Agent',
-        });
-        targetTaskId = created.id;
-      }
-
-      const pub = await publishThreadsNewPost({ text: textToPublish, agentConfig: marketingCfg });
-      await store.updateAgentTask(targetTaskId, {
-        status: 'COMPLETED',
-        output_payload: {
-          ...(pendingDraft?.output_payload || {}),
-          post_text: textToPublish,
-          published_post_id: pub.published_post_id,
-          published_at: new Date().toISOString(),
-          summary: `全自動模式已透過 @${pub.username || 'shiftcrafttw'} 官方 API 發布原創貼文！`,
-        },
-      });
-      autoPublishedPost = { task_id: targetTaskId, ...pub, text: textToPublish };
-    }
-
-    res.json({
-      ok: true,
-      autonomy_mode: marketingCfg?.autonomy_mode || 'SUPERVISED',
-      comments: commentsRes,
-      published_post: autoPublishedPost,
+    const result = await runMarketingAutopilotTick({
+      actor: req.actor,
+      publishOriginalNow: Boolean(req.body?.publish_original_now),
     });
+    res.json(result);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }
@@ -2269,4 +2549,12 @@ app.listen(PORT, '0.0.0.0', () => {
   const st = store.getStatus();
   console.log(`ShiftCraft AI Admin Portal listening on http://0.0.0.0:${PORT}`);
   console.log(`  Data Mode: ${st.mode.toUpperCase()} | Email Provider: ${st.email_provider}`);
+
+  // Warm-instance background scheduler check every 20 minutes (paired with GitHub Actions / Cloud Scheduler for 24/7)
+  setInterval(() => {
+    runMarketingAutopilotTick({
+      actor: { type: 'ai-agent', name: 'Autopilot-Scheduler' },
+      publishOriginalNow: false,
+    }).catch((err) => console.warn('[Autopilot Heartbeat]', err.message));
+  }, 20 * 60 * 1000).unref();
 });

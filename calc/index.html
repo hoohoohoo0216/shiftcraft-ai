@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>台灣餐飲加班費＆勞基法排班避雷計算機（免費）｜班匠 ShiftCraft AI</title>
+  <meta name="description" content="專為台灣餐飲老闆與店長打造的免費小工具：3 秒試算平日 1.34/1.67 加班費、休息日與國定假日雙倍薪，並快速健檢連班與 11 小時輪班間隔防勞檢。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://shiftcraftai.com/calc" />
+  <meta property="og:title" content="免費｜台灣餐飲加班費＆排班防勞檢試算器" />
+  <meta property="og:description" content="正職月薪／工讀時薪一鍵拆算 1.34、1.67、國定假日雙倍薪，順便檢查排班有沒有踩到勞基法 2 萬元起跳的地雷！" />
+  <meta property="og:image" content="https://shiftcraftai.com/assets/logo-horizontal.jpg" />
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #FAF8F4;
+      --bg-warm: #F3EFE7;
+      --surface: #FFFFFF;
+      --ink: #1C1917;
+      --ink-2: #57534E;
+      --ink-3: #78716C;
+      --border: rgba(28, 25, 23, 0.1);
+      --border-strong: rgba(28, 25, 23, 0.18);
+      --accent: #D45D27;
+      --accent-hover: #B84C1C;
+      --accent-soft: #FDF1EB;
+      --ok: #166534;
+      --ok-bg: #ECFDF3;
+      --warn: #9A3412;
+      --warn-bg: #FFF7ED;
+      --danger: #B91C1C;
+      --danger-bg: #FEF2F2;
+      --radius-lg: 20px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --shadow-sm: 0 1px 2px rgba(28, 25, 23, 0.04), 0 4px 12px rgba(28, 25, 23, 0.04);
+      --shadow-md: 0 4px 18px rgba(28, 25, 23, 0.06), 0 16px 36px rgba(28, 25, 23, 0.06);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; -webkit-font-smoothing: antialiased; }
+    body {
+      font-family: 'Noto Sans TC', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.7;
+      overflow-x: hidden;
+    }
+    a { color: inherit; text-decoration: none; }
+    .container { width: 100%; max-width: 960px; margin: 0 auto; padding: 0 20px; }
+
+    /* Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(250, 248, 244, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    .navbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 64px;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-weight: 700;
+      font-size: 16px;
+      white-space: nowrap;
+    }
+    .brand img { width: 32px; height: 32px; border-radius: 9px; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: inherit;
+      font-weight: 600;
+      font-size: 14px;
+      padding: 10px 18px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: transform 0.16s ease, background 0.18s ease, box-shadow 0.18s ease;
+      max-width: 100%;
+    }
+    .btn-primary {
+      background: var(--accent);
+      color: #FFFFFF;
+      box-shadow: 0 6px 16px rgba(212, 93, 39, 0.25);
+    }
+    .btn-primary:hover { background: var(--accent-hover); transform: translateY(-1px); }
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border-color: var(--border-strong);
+    }
+    .btn-secondary:hover { border-color: var(--ink); }
+
+    /* Header */
+    .hero { padding: 42px 0 26px; text-align: center; }
+    .kicker {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.04em;
+      margin-bottom: 10px;
+    }
+    .hero h1 {
+      font-size: clamp(26px, 4.2vw, 38px);
+      font-weight: 800;
+      line-height: 1.28;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+    }
+    .hero p {
+      font-size: 15px;
+      color: var(--ink-2);
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    /* Tool Tabs */
+    .tool-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: var(--bg-warm);
+      padding: 6px;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      max-width: 560px;
+      margin: 24px auto 26px;
+    }
+    .tool-tab {
+      border: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink-2);
+      padding: 11px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .tool-tab.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: var(--shadow-sm);
+    }
+
+    /* Card Layout */
+    .tool-panel { display: none; }
+    .tool-panel.active { display: block; }
+    .calc-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 24px;
+      align-items: start;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 26px;
+      box-shadow: var(--shadow-md);
+    }
+    .card-title {
+      font-size: 17px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+
+    .field { margin-bottom: 18px; }
+    .field:last-child { margin-bottom: 0; }
+    .label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .hint { font-size: 12px; font-weight: 500; color: var(--ink-3); }
+
+    .seg-group {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .seg-group.three { grid-template-columns: repeat(3, 1fr); }
+    .seg-btn {
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--ink-2);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 10px 8px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.15s ease;
+    }
+    .seg-btn.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .input, .select {
+      width: 100%;
+      height: 44px;
+      padding: 0 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--ink);
+      background: var(--surface);
+    }
+    .input:focus, .select:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(212, 93, 39, 0.14);
+    }
+
+    input[type='range'] {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: var(--bg-warm);
+      -webkit-appearance: none;
+      appearance: none;
+      cursor: pointer;
+    }
+    input[type='range']::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(212, 93, 39, 0.35);
+    }
+
+    /* Result Box */
+    .result-hero {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+    .result-label { font-size: 13px; color: var(--ink-3); font-weight: 600; }
+    .result-money {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      font-size: 36px;
+      font-weight: 800;
+      color: var(--accent);
+      line-height: 1.2;
+      margin: 4px 0 6px;
+    }
+    .result-sub { font-size: 13px; color: var(--ink-2); }
+
+    .breakdown { list-style: none; margin-bottom: 16px; }
+    .breakdown li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 9px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 14px;
+      gap: 10px;
+    }
+    .breakdown li:last-child { border-bottom: none; }
+    .breakdown strong { font-family: 'Inter', 'Noto Sans TC', sans-serif; }
+
+    .law-box {
+      padding: 13px 15px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .law-box.ok { background: var(--ok-bg); color: var(--ok); }
+    .law-box.warn { background: var(--warn-bg); color: var(--warn); }
+    .law-box.danger { background: var(--danger-bg); color: var(--danger); }
+
+    /* Compliance Checklist Items */
+    .risk-item {
+      padding: 14px 16px;
+      border-radius: var(--radius-sm);
+      margin-bottom: 10px;
+      font-size: 14px;
+      display: flex;
+      gap: 10px;
+      align-items: flex-start;
+    }
+    .risk-item.pass { background: var(--ok-bg); color: var(--ok); }
+    .risk-item.fail { background: var(--danger-bg); color: var(--danger); }
+    .risk-item.warn { background: var(--warn-bg); color: var(--warn); }
+    .risk-icon { font-weight: 800; flex-shrink: 0; }
+
+    /* Soft Funnel Banner */
+    .funnel {
+      margin: 42px 0 36px;
+      background: var(--ink);
+      color: #FFFFFF;
+      border-radius: 22px;
+      padding: 36px 30px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .funnel h2 { font-size: 22px; font-weight: 800; margin-bottom: 6px; line-height: 1.35; }
+    .funnel p { font-size: 14px; color: rgba(255, 255, 255, 0.78); max-width: 520px; }
+    .funnel-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+    footer {
+      padding: 16px 0 40px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+
+    @media (max-width: 780px) {
+      .calc-grid { grid-template-columns: 1fr; }
+      .card { padding: 20px; }
+      .funnel { padding: 28px 20px; }
+      .funnel-actions, .funnel-actions .btn { width: 100%; }
+      .btn { white-space: normal; text-align: center; }
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="container navbar-inner">
+      <a href="https://shiftcraftai.com/intro" class="brand">
+        <img src="../assets/logo-icon.png" alt="班匠 ShiftCraft AI" />
+        <span>班匠 ShiftCraft AI</span>
+      </a>
+      <a href="https://shiftcraftai.com/intro" class="btn btn-primary" style="padding:8px 15px;font-size:13px;">
+        看班匠介紹 ↗
+      </a>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="hero">
+      <div class="kicker">免費開源小工具 · 給台灣餐飲老闆與店長</div>
+      <h1>餐飲加班費＆排班防勞檢試算器</h1>
+      <p>不用再背 1.34、1.67 還是雙倍薪，輸入薪資與出勤時數 3 秒算出合法金額，順便幫班表抓出可能被罰 2 萬元起跳的勞基法地雷。</p>
+
+      <div class="tool-tabs" role="tablist">
+        <button class="tool-tab active" data-tab="overtime" role="tab" aria-selected="true">💰 加班費／假日薪資試算</button>
+        <button class="tool-tab" data-tab="audit" role="tab" aria-selected="false">🛡️ 排班防勞檢快速健檢</button>
+      </div>
+    </section>
+
+    <!-- TAB 1: OVERTIME CALCULATOR -->
+    <section id="panel-overtime" class="tool-panel active">
+      <div class="calc-grid">
+        <div class="card">
+          <div class="card-title">1. 輸入員工薪資與出勤情境</div>
+
+          <div class="field">
+            <div class="label">員工薪資類型</div>
+            <div class="seg-group">
+              <button class="seg-btn active" data-emp-type="MONTHLY">正職月薪（÷240 換算時薪）</button>
+              <button class="seg-btn" data-emp-type="HOURLY">工讀／PT 時薪</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="label">
+              <span id="wage-label">月薪總額（含全勤與固定津貼）</span>
+              <span class="hint" id="hourly-preview">換算平日每小時工資：$158.3</span>
+            </div>
+            <input type="number" id="wage-input" class="input" value="38000" min="180" step="100" />
+          </div>
+
+          <div class="field">
+            <div class="label">出勤日類型</div>
+            <div class="seg-group three">
+              <button class="seg-btn active" data-day-type="WEEKDAY">平日加班</button>
+              <button class="seg-btn" data-day-type="RESTDAY">休息日出勤</button>
+              <button class="seg-btn" data-day-type="HOLIDAY">國定假日出勤</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="label">
+              <span id="hours-label">當日延長工時（超過 8 小時後）</span>
+              <span style="color:var(--accent);font-weight:800;"><span id="hours-val">3</span> 小時</span>
+            </div>
+            <input type="range" id="hours-slider" min="1" max="12" step="0.5" value="3" />
+            <div class="hint" style="margin-top:6px;" id="hours-hint">平日正常工時 8 小時，單日加班上限為 4 小時（合計 12 小時）。</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">2. 勞基法試算結果</div>
+          <div class="result-hero">
+            <div class="result-label" id="res-title">應加發加班費（不含原本月薪）</div>
+            <div class="result-money">$<span id="res-total">690</span></div>
+            <div class="result-sub" id="res-sub">依勞動基準法第 24 條計算，小數點無條件進位建議較無爭議</div>
+          </div>
+
+          <ul class="breakdown" id="res-breakdown"></ul>
+
+          <div class="law-box ok" id="res-law-tip"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LABOR LAW AUDIT -->
+    <section id="panel-audit" class="tool-panel">
+      <div class="calc-grid">
+        <div class="card">
+          <div class="card-title">1. 輸入某位員工這週的排班狀況</div>
+
+          <div class="field">
+            <div class="label">
+              <span>連續上班天數（中間未休假）</span>
+              <span style="color:var(--accent);font-weight:800;"><span id="audit-days-val">6</span> 天</span>
+            </div>
+            <input type="range" id="audit-days" min="1" max="10" value="6" />
+          </div>
+
+          <div class="field">
+            <div class="label">
+              <span>晚班下班 → 隔天早班間隔時間</span>
+              <span style="color:var(--accent);font-weight:800;"><span id="audit-gap-val">10</span> 小時</span>
+            </div>
+            <input type="range" id="audit-gap" min="6" max="16" step="0.5" value="10" />
+          </div>
+
+          <div class="field">
+            <div class="label">
+              <span>當月累計加班總時數</span>
+              <span style="color:var(--accent);font-weight:800;"><span id="audit-ot-val">32</span> 小時</span>
+            </div>
+            <input type="range" id="audit-ot" min="0" max="60" value="32" />
+          </div>
+
+          <div class="field">
+            <div class="label">本月國定假日剛好撞到他的固定排休？</div>
+            <div class="seg-group">
+              <button class="seg-btn active" data-collide="YES">有撞到（還沒另外補假）</button>
+              <button class="seg-btn" data-collide="NO">沒有撞到／已排補假</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">2. 排班勞檢風險健檢結果</div>
+          <div id="audit-summary" class="law-box danger" style="margin-bottom:14px;font-weight:600;"></div>
+          <div id="audit-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Soft CTA -->
+    <section class="funnel">
+      <div>
+        <h2>月底不想再用計算機一個一個算？</h2>
+        <p>
+          班匠 ShiftCraft AI 專為台灣餐飲店設計：員工直接用 LINE 打卡，系統自動幫你擋掉勞基法排班地雷、自動拆算 1.34/1.67 加班費與銀行轉帳檔。單店 $690/月起，先免費試用 30 天（免綁卡）。
+        </p>
+      </div>
+      <div class="funnel-actions">
+        <a href="https://shiftcraftai.com/intro" class="btn btn-primary">看 3 分鐘完整介紹 →</a>
+        <a href="https://shiftcraftai.com" class="btn btn-secondary">直接進入系統試用</a>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container">
+      © 2026 班匠 ShiftCraft AI · 本試算器依台灣勞動基準法一般規定設計，實際給付仍依各門市合法工時制度為準 ·
+      <a href="https://shiftcraftai.com/intro" style="text-decoration:underline;">了解班匠系統</a>
+    </div>
+  </footer>
+
+  <script>
+    // Tab switching
+    document.querySelectorAll('.tool-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tool-tab').forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+        document.querySelectorAll('.tool-panel').forEach((p) => {
+          p.classList.toggle('active', p.id === `panel-${btn.dataset.tab}`);
+        });
+      });
+    });
+
+    // Overtime Calculator State
+    let empType = 'MONTHLY';
+    let dayType = 'WEEKDAY';
+
+    const wageInput = document.getElementById('wage-input');
+    const wageLabel = document.getElementById('wage-label');
+    const hourlyPreview = document.getElementById('hourly-preview');
+    const hoursSlider = document.getElementById('hours-slider');
+    const hoursLabel = document.getElementById('hours-label');
+    const hoursVal = document.getElementById('hours-val');
+    const hoursHint = document.getElementById('hours-hint');
+    const resTitle = document.getElementById('res-title');
+    const resTotal = document.getElementById('res-total');
+    const resBreakdown = document.getElementById('res-breakdown');
+    const resLawTip = document.getElementById('res-law-tip');
+
+    document.querySelectorAll('[data-emp-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        empType = btn.dataset.empType;
+        document.querySelectorAll('[data-emp-type]').forEach((b) => b.classList.toggle('active', b === btn));
+        if (empType === 'MONTHLY') {
+          wageLabel.textContent = '月薪總額（含全勤與固定津貼）';
+          if (Number(wageInput.value) < 10000) wageInput.value = 38000;
+          wageInput.step = 500;
+        } else {
+          wageLabel.textContent = '工讀／PT 基本時薪（2026 最低時薪 $196 起）';
+          if (Number(wageInput.value) > 1000) wageInput.value = 200;
+          wageInput.step = 5;
+        }
+        calcOvertime();
+      });
+    });
+
+    document.querySelectorAll('[data-day-type]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        dayType = btn.dataset.dayType;
+        document.querySelectorAll('[data-day-type]').forEach((b) => b.classList.toggle('active', b === btn));
+        if (dayType === 'WEEKDAY') {
+          hoursLabel.textContent = '當日延長工時（超過 8 小時後）';
+          hoursSlider.max = 6;
+          if (Number(hoursSlider.value) > 4) hoursSlider.value = 3;
+          hoursHint.textContent = '平日正常工時 8 小時，單日加班法定上限為 4 小時（總工時不超過 12 小時）。';
+        } else if (dayType === 'RESTDAY') {
+          hoursLabel.textContent = '休息日當日總出勤時數';
+          hoursSlider.max = 12;
+          if (Number(hoursSlider.value) < 4) hoursSlider.value = 8;
+          hoursHint.textContent = '休息日加班前 2 小時 ×1.34，第 3–8 小時 ×1.67，第 9–12 小時 ×2.67（月薪制已含本薪，此處為額外加發）。';
+        } else {
+          hoursLabel.textContent = '國定假日當日總出勤時數';
+          hoursSlider.max = 12;
+          if (Number(hoursSlider.value) < 4) hoursSlider.value = 8;
+          hoursHint.textContent = '國定假日出勤 8 小時以內皆須加發一日工資（PT 為時薪 ×2 倍）；超過 8 小時依平日加班費再加乘。';
+        }
+        calcOvertime();
+      });
+    });
+
+    function calcOvertime() {
+      const rawWage = Math.max(0, Number(wageInput.value || 0));
+      const hourly = empType === 'MONTHLY' ? rawWage / 240 : rawWage;
+      const hrs = Number(hoursSlider.value);
+      hoursVal.textContent = hrs;
+      hourlyPreview.textContent =
+        empType === 'MONTHLY'
+          ? `換算平日每小時工資：$${hourly.toFixed(1)}`
+          : `時薪基準：$${hourly.toFixed(0)} / 時`;
+
+      const rows = [];
+      let total = 0;
+      let tip = '';
+      let tipClass = 'ok';
+
+      if (dayType === 'WEEKDAY') {
+        resTitle.textContent = '平日應加發加班費';
+        const h1 = Math.min(2, hrs);
+        const h2 = Math.max(0, Math.min(2, hrs - 2));
+        const hOver = Math.max(0, hrs - 4);
+        const p1 = hourly * (4 / 3) * h1;
+        const p2 = hourly * (5 / 3) * h2;
+        const pOver = hourly * (5 / 3) * hOver;
+        total = Math.ceil(p1 + p2 + pOver);
+        rows.push([`前 2 小時（×4/3 ≈ 1.34 × ${h1}h）`, `$${Math.ceil(p1).toLocaleString()}`]);
+        if (h2 > 0) rows.push([`第 3–4 小時（×5/3 ≈ 1.67 × ${h2}h）`, `$${Math.ceil(p2).toLocaleString()}`]);
+        if (hOver > 0) rows.push([`⚠️ 超過 4 小時（違法超時 ${hOver}h）`, `$${Math.ceil(pOver).toLocaleString()}`]);
+
+        if (hOver > 0) {
+          tipClass = 'danger';
+          tip = '⚠️ 嚴重勞檢紅燈：平日加班超過 4 小時（當日總工時破 12 小時）已違反勞基法第 32 條，最高可罰 2 萬～100 萬元！';
+        } else {
+          tip = '✅ 符合平日單日 12 小時上限。提醒：實務建議用精確分數 4/3 與 5/3 計算（不要只乘 1.33），避免少給 1 元被罰！';
+        }
+      } else if (dayType === 'RESTDAY') {
+        resTitle.textContent = empType === 'MONTHLY' ? '休息日應額外加發加班費' : '休息日當日應付薪資總額（含加班倍率）';
+        const h1 = Math.min(2, hrs);
+        const h2 = Math.max(0, Math.min(6, hrs - 2));
+        const h3 = Math.max(0, hrs - 8);
+        const p1 = hourly * (4 / 3) * h1;
+        const p2 = hourly * (5 / 3) * h2;
+        const p3 = hourly * (8 / 3) * h3;
+        total = Math.ceil(p1 + p2 + p3);
+        rows.push([`第 1–2 小時（×4/3 ≈ 1.34 × ${h1}h）`, `$${Math.ceil(p1).toLocaleString()}`]);
+        if (h2 > 0) rows.push([`第 3–8 小時（×5/3 ≈ 1.67 × ${h2}h）`, `$${Math.ceil(p2).toLocaleString()}`]);
+        if (h3 > 0) rows.push([`第 9–12 小時（×8/3 ≈ 2.67 × ${h3}h）`, `$${Math.ceil(p3).toLocaleString()}`]);
+        tipClass = h3 > 0 ? 'warn' : 'ok';
+        tip =
+          '💡 餐飲老闆常踩雷：休息日就算只叫員工來支援 1 小時，前 2 小時仍按 4/3 計算；而且休息日加班時數會計入每月 46 小時加班上限！';
+      } else {
+        // HOLIDAY
+        if (empType === 'MONTHLY') {
+          resTitle.textContent = '國定假日應「額外加發」薪資（月薪之外）';
+          const baseAdd = hourly * 8; // 8 小時內一律加發 1 日工資
+          const ex1 = Math.max(0, Math.min(2, hrs - 8));
+          const ex2 = Math.max(0, hrs - 10);
+          const pEx1 = hourly * (4 / 3) * ex1;
+          const pEx2 = hourly * (5 / 3) * ex2;
+          total = Math.ceil(baseAdd + pEx1 + pEx2);
+          rows.push([`8 小時內加發 1 日工資（就算只上 ${Math.min(8, hrs)}h）`, `$${Math.ceil(baseAdd).toLocaleString()}`]);
+          if (ex1 > 0) rows.push([`第 9–10 小時（×4/3 × ${ex1}h）`, `$${Math.ceil(pEx1).toLocaleString()}`]);
+          if (ex2 > 0) rows.push([`第 11–12 小時（×5/3 × ${ex2}h）`, `$${Math.ceil(pEx2).toLocaleString()}`]);
+          tip = '💡 正職月薪在國定假日出勤，就算只排班 4 小時，依法也要加發「完整 1 日（8 小時）」工資（或經員工同意另行調移補假）。';
+        } else {
+          resTitle.textContent = 'PT 國定假日當日應付總薪資（雙倍薪）';
+          const baseH = Math.min(8, hrs);
+          const ex1 = Math.max(0, Math.min(2, hrs - 8));
+          const ex2 = Math.max(0, hrs - 10);
+          const pBase = hourly * 2 * baseH;
+          const pEx1 = hourly * (4 / 3) * ex1;
+          const pEx2 = hourly * (5 / 3) * ex2;
+          total = Math.ceil(pBase + pEx1 + pEx2);
+          rows.push([`8 小時內雙倍時薪（×2 × ${baseH}h）`, `$${Math.ceil(pBase).toLocaleString()}`]);
+          if (ex1 > 0) rows.push([`第 9–10 小時（×4/3 × ${ex1}h）`, `$${Math.ceil(pEx1).toLocaleString()}`]);
+          if (ex2 > 0) rows.push([`第 11–12 小時（×5/3 × ${ex2}h）`, `$${Math.ceil(pEx2).toLocaleString()}`]);
+          tip = '💡 工讀生（時薪制）在國定假日出勤，8 小時內一律直接算「2 倍時薪」，不能口頭說改天補休就只給 1 倍！';
+        }
+      }
+
+      resTotal.textContent = total.toLocaleString();
+      resBreakdown.innerHTML = rows.map(([k, v]) => `<li><span>${k}</span><strong>${v}</strong></li>`).join('');
+      resLawTip.className = `law-box ${tipClass}`;
+      resLawTip.textContent = tip;
+    }
+
+    wageInput.addEventListener('input', calcOvertime);
+    hoursSlider.addEventListener('input', calcOvertime);
+    calcOvertime();
+
+    // Tab 2: Compliance Audit
+    let holidayCollide = true;
+    const auditDays = document.getElementById('audit-days');
+    const auditGap = document.getElementById('audit-gap');
+    const auditOt = document.getElementById('audit-ot');
+
+    document.querySelectorAll('[data-collide]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        holidayCollide = btn.dataset.collide === 'YES';
+        document.querySelectorAll('[data-collide]').forEach((b) => b.classList.toggle('active', b === btn));
+        runAudit();
+      });
+    });
+
+    function runAudit() {
+      const days = Number(auditDays.value);
+      const gap = Number(auditGap.value);
+      const ot = Number(auditOt.value);
+      document.getElementById('audit-days-val').textContent = days;
+      document.getElementById('audit-gap-val').textContent = gap;
+      document.getElementById('audit-ot-val').textContent = ot;
+
+      const items = [];
+      let fails = 0;
+
+      if (days > 6) {
+        fails++;
+        items.push(['fail', '🚨', `連續上班 ${days} 天：已違反「七休一」規定（未申請合法變形工時不得連上超過 6 天），罰鍰 2 萬～100 萬元！`]);
+      } else {
+        items.push(['pass', '✓', `連續上班 ${days} 天：符合「每 7 日至少 1 例假」安全範圍。`]);
+      }
+
+      if (gap < 11) {
+        fails++;
+        items.push(['fail', '🚨', `輪班間隔僅 ${gap} 小時：餐飲晚班接早班未滿法定「連續 11 小時休息時間」，勞檢必抓！`]);
+      } else {
+        items.push(['pass', '✓', `輪班間隔 ${gap} 小時：符合法定 11 小時以上休息間隔。`]);
+      }
+
+      if (ot > 46) {
+        fails++;
+        items.push(['fail', '🚨', `當月累計加班 ${ot} 小時：超過每月 46 小時法定上限（除非已備查加班總量彈性至 54 小時）。`]);
+      } else if (ot >= 38) {
+        items.push(['warn', '⚠️', `當月累計加班 ${ot} 小時：已接近 46 小時紅線，建議留意月底排班。`]);
+      } else {
+        items.push(['pass', '✓', `當月累計加班 ${ot} 小時：在 46 小時安全範圍內。`]);
+      }
+
+      if (holidayCollide) {
+        fails++;
+        items.push(['fail', '🚨', '國定假日撞員工排休未補假：依法必須另行排給 1 天補假（或經同意發給 1 日工資），這是餐飲店最常被檢舉的盲點！']);
+      } else {
+        items.push(['pass', '✓', '國定假日撞休處理正確：無補假遺漏風險。']);
+      }
+
+      const sumEl = document.getElementById('audit-summary');
+      if (fails > 0) {
+        sumEl.className = 'law-box danger';
+        sumEl.textContent = `🚨 偵測到 ${fails} 項勞基法高風險地雷！建議立刻調整班表，避免被抽查或離職員工檢舉（每項罰鍰 2 萬～100 萬元）。`;
+      } else {
+        sumEl.className = 'law-box ok';
+        sumEl.textContent = '✅ 恭喜！這組排班條件目前沒有明顯勞基法違規地雷。';
+      }
+
+      document.getElementById('audit-list').innerHTML = items
+        .map(([cls, icon, text]) => `<div class="risk-item ${cls}"><span class="risk-icon">${icon}</span><span>${text}</span></div>`)
+        .join('');
+    }
+
+    auditDays.addEventListener('input', runAudit);
+    auditGap.addEventListener('input', runAudit);
+    auditOt.addEventListener('input', runAudit);
+    runAudit();
+  </script>
+</body>
+</html>
