@@ -1785,42 +1785,43 @@ function createInitialAgentSeedData() {
   };
 }
 
-// ==================== PERSONAL FULL-AUTO THREADS ENGINE (ORIGINAL POSTS + OWN COMMENTS) ====================
+// ==================== PERSONAL FULL-AUTO THREADS ENGINE (VIRAL 4-FORMAT GROWTH + OWN COMMENTS) ====================
 const ORIGINAL_POST_TOPICS = [
   {
-    key: 'LABOR_LAW_TRAPS',
-    label: '餐飲勞基法排班避雷',
-    prompt: '分享台灣餐飲老闆最容易不小心被罰的排班地雷（例如連上7天、輪班間隔沒滿11小時、國定假日撞休補假沒處理），語氣像同行經驗談，最後自然引導「有興趣可以點我主頁連結看介紹」，不要貼網址。',
+    key: 'OWNER_DEBATE_HOOK',
+    label: '🔥 餐飲老闆提問衝流量（零推銷）',
+    noPitch: true,
+    prompt:
+      '寫一篇【完全不提產品、不推銷】的台灣餐飲老闆共鳴提問文（例如：現在台北／台灣請穩定內場正職要開多少才找得到人？工讀生臨時請假大家都怎麼救火？尖峰時段人力怎麼抓？）。結尾一定要拋出一個讓餐飲老闆忍不住想留言吐苦水或討論的問句！',
     fallback:
-      '開餐飲店最怕的真的不是沒客人，是排班不小心踩到勞基法被檢舉🫠\n\n像跨夜班間隔沒滿 11 小時、工讀生連上超過 6 天、國定假日撞休息日忘記補假，光用手排 Excel 超容易漏掉。\n\n後來把班表跟國定假日規則交給系統自動防雷，每週至少省下好幾個小時，有興趣的老闆可以點我主頁連結看介紹（有 30 天免費試用）',
+      '認真問各位台灣餐飲老闆，現在請一個穩定的內場正職，月薪到底要開到多少才真的找得到人？\n\n最近跟幾個開早午餐跟餐酒館的朋友聊天，有人開到 45K 還是整個月沒幾個來面試，不然就是報到三天直接消失🫠\n\n好奇大家最近徵人都還順利嗎？你們店裡都怎麼留住好夥伴的？',
   },
   {
-    key: 'NEW_SHOP_SETUP',
-    label: '新開幕店家 3 件必備小事',
-    prompt: '寫給剛開幕或試營運的早午餐／咖啡廳／飲料店老闆：趁一開始人少還沒爆單時，先把打卡、請假、算薪流程建立好，不要等忙起來才補救。語氣真誠務實，結尾引導看主頁連結，不要貼網址。',
+    key: 'LABOR_LAW_SAVE_GUIDE',
+    label: '📋 餐飲防勞檢乾貨（專攻收藏漲粉）',
+    noPitch: true,
+    prompt:
+      '寫一篇【高價值收藏乾貨文，完全不硬推銷產品】：分享台灣餐飲店最容易被勞檢開罰 2 萬起跳的 3 個排班或算薪盲點（例如：國定假日剛好撞到員工休息日忘記補假、跨夜班間隔未滿 11 小時、工讀生國定假日出勤沒算雙倍薪）。結尾提醒老闆先收藏，並問大家有沒有踩過類似的坑。',
     fallback:
-      '給剛試營運或準備開幕的餐飲老闆一個真心建議：趁現在人手還沒爆增，打卡跟算薪水一定要從第一天就標準化！\n\n很多店一開始想說幾個人用紙本或 LINE 記事本記就好，結果三個月後生意一忙，補卡跟加班費對到懷疑人生😂\n\n員工直接用 LINE 打卡、月底自動算薪水其實一個月幾百塊就搞定，想看介紹可以直接點我們主頁連結喔',
+      '剛開餐飲店最容易不小心被勞檢罰 2 萬起跳的 3 個地雷，建議有開店的老闆先收藏起來：\n\n第一個是「國定假日剛好撞到員工排休」，很多人以為放掉就算了，其實依規定要另外補假一天。\n\n第二個是「晚班接隔天早班」，如果中間休息沒滿 11 小時，被抽查到就是直接開罰。\n\n第三個是「工讀生國定假日上班」，不管只上幾小時，當天時薪都要算雙倍。\n\n以前自己開店也差點踩過第一個坑，大家還有遇過哪些很細節的勞檢規定嗎？',
   },
   {
-    key: 'MONTH_END_PAYROLL',
-    label: '月底算薪水省時攻略',
-    prompt: '聊餐飲老闆每個月底算薪水的痛（紙本打卡單模糊、1.34/1.67 加班費、特休天數、逐筆匯款），對比改成 LINE 打卡串自動算薪與銀行整批 CSV 匯出的解脫感，結尾引導看主頁連結，不要貼網址。',
+    key: 'COMMENT_PLUS_ONE_TRIAL',
+    label: '🎁 留言「+1」領 30 天試用（衝互動抓名單）',
+    noPitch: false,
+    prompt:
+      '用【自己開過餐廳的老闆】第一人稱寫一篇真實互動文：以前月底對紙本卡鐘、算 1.34/1.67 加班費、排班怕違勞基法搞到半夜，受不了乾脆自己做了一套給台灣餐飲用的「LINE 打卡＋防勞檢排班＋自動算薪」工具。現在開放 30 天免費試用（免綁卡），結尾引導「有開店的老闆想玩看看的底下留『+1』，我直接回覆你介紹（或直接點主頁連結先看）」，絕對不要在文裡貼網址！',
     fallback:
-      '每到月底算薪水真的超考驗店長的耐心，紙本卡鐘字跡糊掉、忘記打下班卡、正職跟工讀的 1.34 / 1.67 加班費還要按計算機慢慢拆。\n\n其實把 LINE 打卡直接串好薪資表，月底特休、加班費跟銀行整批轉帳檔幾分鐘就出來了，真的不用再熬夜對工時。\n\n基本方案一個月才 $690 還有 30 天免費試用，有需要可以點我主頁連結先看看介紹',
+      '以前自己開餐廳，每個月底對紙本打卡單、算 1.34 跟 1.67 加班費、還要怕排班不小心踩到勞基法，常常對到半夜兩點還在懷疑人生😂\n\n後來真的受不了，乾脆自己做了一套專給台灣餐飲店用的工具：員工不用裝 App 直接用 LINE 打卡、請假簽核，系統幫你防勞檢排班、月底一鍵自動算薪跟匯出銀行轉帳檔。\n\n最近剛開放 30 天免費試用（免綁卡），有開店的老闆或店長想玩看看的，底下留「+1」我直接回覆你，也可以直接點我主頁連結先看 3 分鐘介紹！',
   },
   {
-    key: 'LINE_CLOCKIN_FOREIGN',
-    label: 'LINE 打卡免裝 App＋外籍員工',
-    prompt: '聊餐飲店請工讀生或外籍夥伴時，教新 App 太麻煩，改成直接用原本的 LINE 定位打卡、手機補卡簽核、中英日文切換有多方便，結尾自然引導點主頁連結，不要貼網址。',
+    key: 'FOUNDER_STORY_REAL',
+    label: '🛠️ 餐飲老闆自建工具幕後故事（建立信任）',
+    noPitch: false,
+    prompt:
+      '寫一篇「Build in Public」真實幕後故事：以開過餐廳的創辦人角度，分享一個具體又真實的餐飲管理小故事（例如外籍夥伴看不懂中文班表、員工忘記打下班卡怎麼用 LINE 補卡解決、或是剛開幕小店其實不用排班只需要打卡算薪），語氣像跟同行朋友聊天，結尾用一個提問引導老闆留言交流，不要貼網址。',
     fallback:
-      '店裡流動率高或是有聘外籍夥伴的時候，真的不要叫大家下載什麼複雜的打卡 App，光教登入就教半天😂\n\n直接讓員工用原本的 LINE 定位打卡、查班表、請假簽核，而且外籍夥伴還能直接看英文或日文介面，對店長來說省事超多。\n\n有興趣的老闆可以點我們主頁連結看介紹，現在有 30 天免費試用可以玩看看',
-  },
-  {
-    key: 'OWNER_WEEKEND_BACK',
-    label: '把禮拜天晚上還給老闆',
-    prompt: '用溫暖共鳴的語氣聊餐飲老闆禮拜天晚上打烊後還在改下週班表的疲憊感，分享把排班與算薪交給工具後找回休息時間的心得，自然引導看主頁連結或留言交流，不要貼網址。',
-    fallback:
-      '有多少餐飲老闆跟店長，禮拜天打烊清完廚房，回家還要打開電腦改下週班表？\n\n工讀生臨時請假、誰跟誰不能排同班、月底又要算薪水，這些瑣事真的比站內場還耗心神。\n\n把排班、LINE 打卡跟算薪整合進同一套工具後，週末終於能好好放空了。想了解怎麼運作可以直接點主頁連結看看，或留言聊聊！',
+      '以前在店裡請過幾位很認真的外籍夥伴，但每次排好中文班表貼群組，他們都要截圖再拿去翻譯，有時候翻錯字還會看錯早晚班。\n\n後來做這套系統時，我就堅持員工端一定要直接做在 LINE 裡面，而且一打開自動切換中、英、日文介面，請假補卡都直接用自己看得懂的語言按。\n\n好奇大家店裡現在都怎麼發班表跟記出勤？還在用 LINE 群組貼圖跟紙本卡鐘嗎？',
   },
 ];
 
@@ -1829,12 +1830,16 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
   const persona = cfg.persona_config || {};
   const includeUrlInText = Boolean(persona.include_url_in_text);
   const bannedPhrases = persona.banned_ai_phrases || DEFAULT_BANNED_AI_PHRASES;
-  const picked = topic
+  const matchedPreset = ORIGINAL_POST_TOPICS.find((t) => t.label === topic || t.key === topic);
+  const picked = matchedPreset
+    ? matchedPreset
+    : topic
     ? {
         key: 'CUSTOM',
         label: topic,
-        prompt: `針對主題「${topic}」寫一篇給台灣餐飲老闆／店長看的 Threads 原創分享文，結尾自然引導點主頁連結看介紹，不要貼外部網址。`,
-        fallback: ORIGINAL_POST_TOPICS[0].fallback,
+        noPitch: false,
+        prompt: `以開過餐廳的台灣創辦人角度，針對主題「${topic}」寫一篇高互動 Threads 貼文。要像真人餐飲老闆聊天，結尾加上一個讓同行想留言的提問或「留 +1」互動鉤子，不要貼任何外部網址。`,
+        fallback: ORIGINAL_POST_TOPICS[2].fallback,
       }
     : ORIGINAL_POST_TOPICS[Math.floor(Math.random() * ORIGINAL_POST_TOPICS.length)];
 
@@ -1843,20 +1848,20 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
     ? `\n\n【請參考老闆核准過的台灣口吻範例】\n${goodExamples.map((e, i) => `範例 ${i + 1}：${e.reply_text}`).join('\n')}`
     : '';
 
-  const systemInstruction = `你是台灣餐飲排班算薪系統「班匠 ShiftCraft AI」（@shiftcrafttw）的創辦人／餐飲同行小編。
-你要在 Threads 上發一篇【讓台灣餐飲老闆、早午餐／咖啡廳／飲料店／餐廳店長會想按讚、收藏或留言詢問】的原創貼文。
+  const systemInstruction = `你是「班匠 ShiftCraft AI」（@shiftcrafttw）的創辦人，你自己本來就在台灣開過餐廳，深刻懂餐飲老闆每天的痛。
+你現在要在 Threads 寫一篇【高自然流量、高留言數、讓台灣餐飲老闆願意互動或追蹤】的爆款貼文。
 
-寫作規則：
-1. 道地台灣口語繁體中文，語氣像真人餐飲同行分享經驗，真誠務實、不吹牛。
+Threads 演算法爆款鐵則（務必遵守）：
+1. 道地台灣口語繁體中文，第一人稱像真人老闆在滑脆聊天，真誠接地氣，絕不寫成廣告型錄。
 2. 絕對禁用 AI 味詞彙：${bannedPhrases.join('、')}。
-3. 禁止使用 1. 2. 3. 條列式或塞滿 emoji（最多 0～1 個表情符號），善用空行分段讓手機好讀。
-4. 字數控制在 90～220 字之間（Threads 黃金閱讀長度）。
-5. ${
-    includeUrlInText
-      ? '結尾自然帶上介紹頁網址「shiftcraftai.com/intro」。'
-      : '【防風控】不要在貼文內文放任何網址，改在結尾自然引導「有興趣可以點主頁連結看介紹」或歡迎留言交流。'
-  }
-6. 基本方案 $690/店/月（15人內，LINE 打卡＋自動算薪）、進階方案 $1,290/店/月（30人內，含智慧排班防勞檢＋LINE 全簽核），基本與進階皆享 30 天免費試用。${examplesHint}`;
+3. 禁止使用「1. 2. 3.」呆板條列或塞滿 emoji（最多 0～1 個表情符號），用自然空行分段讓手機 3 秒掃完。
+4. 字數控制在 110～230 字之間。
+5. 【演算法防限流鐵則】內文絕對不要放任何網址（不要寫 http 或 shiftcraftai.com），以免被 Threads 演算法限流！
+6. ${
+    picked.noPitch
+      ? '【本篇為純流量／乾貨漲粉文】全程不要提到「班匠」或任何價格方案，專心提供價值並用結尾提問引爆餐飲老闆留言討論！'
+      : '若提到工具，自然帶過即可（基本方案 $690/店/月、進階方案 $1,290/店/月，皆有 30 天免綁卡試用），結尾用「底下留 +1」或「點主頁連結看介紹」或提問收尾。'
+  }${examplesHint}`;
 
   const userPrompt = `${picked.prompt}\n\n請直接輸出貼文內文，不要加標題、不要加引號、不要加任何解釋。`;
 
@@ -1864,7 +1869,7 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
   let usedGemini = false;
   if (process.env.GEMINI_API_KEY) {
     try {
-      const raw = await callGemini(userPrompt, systemInstruction, { temperature: 0.82 });
+      const raw = await callGemini(userPrompt, systemInstruction, { temperature: 0.85 });
       if (raw) {
         postText = raw.trim().replace(/^["「]|["」]$/g, '').trim();
         usedGemini = true;
@@ -1876,9 +1881,7 @@ async function generateOriginalThreadsPost({ topic = '', agentConfig = null }) {
   if (!postText) {
     postText = picked.fallback;
   }
-  if (includeUrlInText && !/shiftcraftai\.com\/intro/i.test(postText)) {
-    postText = `${postText.replace(/[。！!]+$/, '')}\n\n有興趣可以先看介紹 shiftcraftai.com/intro`;
-  } else if (!includeUrlInText) {
+  if (!includeUrlInText) {
     postText = postText.replace(/https?:\/\/\S+|(?:www\.)?shiftcraftai\.com\S*/gi, '主頁連結').trim();
   }
   const smell = evaluateAiSmell(postText, bannedPhrases);

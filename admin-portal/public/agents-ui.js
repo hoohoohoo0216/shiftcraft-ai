@@ -655,9 +655,16 @@ function renderThreadsSubtab(el) {
           </div>
         </div>
 
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span class="cell-sub">一鍵選爆款文體（主文零網址防限流）：</span>
+          <button class="btn btn-sm" data-orig-preset="OWNER_DEBATE_HOOK">🔥 提問衝流量</button>
+          <button class="btn btn-sm" data-orig-preset="LABOR_LAW_SAVE_GUIDE">📋 防勞檢乾貨</button>
+          <button class="btn btn-sm" data-orig-preset="COMMENT_PLUS_ONE_TRIAL">🎁 留言+1導試用</button>
+          <button class="btn btn-sm" data-orig-preset="FOUNDER_STORY_REAL">🛠️ 老闆創業故事</button>
+        </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-          <input id="orig-post-topic" class="input" style="flex:1;min-width:200px;" placeholder="可自訂主題（留空由 AI 自動輪換：勞基法避雷／新店開幕／月底算薪／LINE打卡）" />
-          <button class="btn btn-primary btn-sm" id="btn-gen-original-posts">✨ AI 產出 3 篇原創草稿</button>
+          <input id="orig-post-topic" class="input" style="flex:1;min-width:200px;" placeholder="留空由 AI 自動混搭 4 種漲粉文體（或點上方文體／自訂主題）" />
+          <button class="btn btn-primary btn-sm" id="btn-gen-original-posts">✨ AI 產出 3 篇爆款草稿</button>
           <button class="btn btn-sm" id="btn-sync-own-comments">💬 掃描 @${esc(integ.threads_username || 'shiftcrafttw')} 貼文留言</button>
           <button class="btn btn-sm" id="btn-run-autopilot-now" title="立刻執行一次：同步自家留言並發布一篇原創貼文">⚡ 執行一次全自動巡航</button>
         </div>
@@ -778,6 +785,27 @@ function renderThreadsSubtab(el) {
     }
   };
 
+  el.querySelectorAll('[data-orig-preset]').forEach((btn) => {
+    btn.onclick = async () => {
+      const presetKey = btn.dataset.origPreset || '';
+      const origLabel = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = 'AI 產文中…';
+      try {
+        await api('/api/v1/agents/marketing/original-posts/generate', {
+          method: 'POST',
+          body: JSON.stringify({ count: 1, topic: presetKey }),
+        });
+        showToast(`✨ 已產出「${origLabel}」爆款貼文草稿！`);
+        await loadAgentsHub('threads');
+      } catch (err) {
+        showToast(err.message);
+        btn.disabled = false;
+        btn.textContent = origLabel;
+      }
+    };
+  });
+
   document.getElementById('btn-gen-original-posts').onclick = async (e) => {
     const btn = e.currentTarget;
     const topic = document.getElementById('orig-post-topic').value.trim();
@@ -788,12 +816,12 @@ function renderThreadsSubtab(el) {
         method: 'POST',
         body: JSON.stringify({ count: 3, topic }),
       });
-      showToast(`✨ 已產出 ${(res.tasks || []).length} 篇台灣餐飲原創貼文草稿，可微調後一鍵發上 Threads！`);
+      showToast(`✨ 已產出 ${(res.tasks || []).length} 篇台灣餐飲爆款貼文草稿，可微調後一鍵發上 Threads！`);
       await loadAgentsHub('threads');
     } catch (err) {
       showToast(err.message);
       btn.disabled = false;
-      btn.textContent = '✨ AI 產出 3 篇原創草稿';
+      btn.textContent = '✨ AI 產出 3 篇爆款草稿';
     }
   };
 
