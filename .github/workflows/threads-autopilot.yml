@@ -2,8 +2,14 @@ name: Threads AI Marketing Autopilot
 
 on:
   schedule:
-    # Run every 30 minutes (24/7 free cron) to publish due scheduled 1F+2F posts, auto-reply to +1/comments, and auto-refresh 60-day Token
-    - cron: '*/30 * * * *'
+    # Targeted Taiwan prime-time triggers (UTC = TW - 8h) so GitHub Actions does not throttle like */30
+    # TW 10:35, 14:05, 14:35, 22:05, 22:35, 23:15
+    - cron: '35 2 * * *'
+    - cron: '5 6 * * *'
+    - cron: '35 6 * * *'
+    - cron: '5 14 * * *'
+    - cron: '35 14 * * *'
+    - cron: '15 15 * * *'
   workflow_dispatch:
 
 jobs:
@@ -17,7 +23,7 @@ jobs:
         run: |
           URL="${PORTAL_URL:-https://shiftcraft-admin-portal-330716198093.asia-east1.run.app}"
           if [ -z "$AGENT_API_KEY" ]; then
-            echo "SHIFTCRAFT_AGENT_API_KEY secret is not configured yet. Add it in GitHub Repo Settings -> Secrets -> Actions to activate 24/7 autopilot."
+            echo "SHIFTCRAFT_AGENT_API_KEY secret is not configured yet."
             exit 0
           fi
           curl -fsS -X POST "${URL}/api/v1/agents/marketing/autopilot/run" \
